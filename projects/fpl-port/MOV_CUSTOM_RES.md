@@ -198,3 +198,37 @@ settings' frame has more than 36,864 macroblocks. **A001_264** (3840x2560, 24p, 
 `01 64 00 3c`, SPS `67 64 00 3c ...`; ffprobe: High, level 60; libavcodec decodes all 240, distinct,
 no error. OpenH264 still refuses it -- now because it has no level 6.0 at all ("ParseSps():
 level_idx (60)"; it stops at 5.2), not the frame size. Stock sizes keep 5.1 (the stub's check).
+
+## Toward a real 3840x2560 picture (2026-12-02, camera, RAM)
+
+Card note: from ~18:00 the host read a stale mount (the file manager held the old one), so A001_265..270
+looked missing; they were on the card all along.
+- **A001_265** (all four 4K pool entries at 0xC2F31298 -> 2560 + p141 at 2560): garbage, 72 frames.
+  Growing the live-view pools at run time breaks them; the table is boot-wired (paths 0xC043A9xx).
+- **A001_266** (p141 at 2560 on the 16:9 readout, mode 160): white. The 16:9 read has no lines to give.
+- **A001_267/268/269/270** (MOV UHD 29.97, tools/probe/mov32.py: picker entry 0xC0CBE804 -> sensor
+  mode 3, the 2x2-binned 4784x3190 full-height twin of mode 155 with the same timing; p101 read
+  3190, buffer 3856x2570, picture 3840x2560): a REAL picture, 29.97, level 6.0, no decode errors --
+  but squeezed into ~1990 lines, a pink band to 2160, then the top repeated to 2560.
+- The settings' second pair (+0x1C/+0x20) is the scaler's input size; the record start resets it to
+  2160 from one of 17 more {3840, 2160} places in the image (movsrc.py set 2560 on all 17 kept it at
+  2560: scaler 2560 -> 2560) -- the picture did not change (A001_269).
+- The encoder job (0xC38D5E20) still says 8,294,400 bytes a frame x 6 (= 3840x2160): not from pool
+  entry +0x2C, not from settings copy3 (0xC39F7274, the one copy a rate change leaves at 2160), not
+  from entry +0x134 (that one flashes artifacts in live view). The recording job's set-up
+  (0xC0389EC0) does not compute it either. Next: a RAM search for stored 8294400 / 2160 around the
+  encoder's set-up, at record start.
+- Also not the source (same take set-up, A001_271/272): the pipeline object's own pool copy
+  (0xC375F45C {3840, 2160, fmt 0, 4, 16588800} -> 2560 / 19660800), settings copy4 (0xC3A36258),
+  and four small run-time records (0xC31F614C, 0xC31F6E5C, 0xC35AA128, 0xC3B0CB54). A RAM search
+  (0xC2D00000..0xC4000000) after the set-up leaves 99 {3840, 2160} pairs: the two pool tables, a
+  ring of ~28 allocator blocks at 0xC3828FA8.. (image descriptors, stride 0x140) and stack copies.
+  The encoder's input-frame record (0xC375E220 {0x51501000, 3840, 2160}) is written at record start.
+- USB: the shell dies ~4 s into every take with a picture taller than 2160 (the camera keeps
+  running); after it the daemon needs a restart (LIBUSB_ERROR_NO_DEVICE).
+- Next: a record-start RAM dump (0xC3000000..0xC4000000) with and without the set-up, diffed for
+  words written as 2160 / 8294400 at record start, then the code writing them.
+
+Probes (RAM only): mov32.py (picker entry -> mode 3, p101 3:2), fbuf.py (pool entries, `set H [offs]`),
+movsrc.py on the 3 size tables + the 17 other {3840, 2160} image pairs, movsize.py --keep-canvas,
+levelpatch.py; set the frame rate away and back after them so the picker re-reads its entry.
