@@ -218,7 +218,7 @@ looked missing; they were on the card all along.
   from entry +0x134 (that one flashes artifacts in live view). The recording job's set-up
   (0xC0389EC0) does not compute it either. Next: a RAM search for stored 8294400 / 2160 around the
   encoder's set-up, at record start.
-- Also not the source (same take set-up, A001_271/272): the pipeline object's own pool copy
+- Also not the source (the two takes after A001_270; clips not read back, the user saw the same squeeze and pink band): the pipeline object's own pool copy
   (0xC375F45C {3840, 2160, fmt 0, 4, 16588800} -> 2560 / 19660800), settings copy4 (0xC3A36258),
   and four small run-time records (0xC31F614C, 0xC31F6E5C, 0xC35AA128, 0xC3B0CB54). A RAM search
   (0xC2D00000..0xC4000000) after the set-up leaves 99 {3840, 2160} pairs: the two pool tables, a
