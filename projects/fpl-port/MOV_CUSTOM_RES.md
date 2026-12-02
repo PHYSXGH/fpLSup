@@ -150,3 +150,51 @@ movsize.py leaves it then). 1608 is not a multiple of 16 (coded 1616, cropped); 
 would be the safer height. HDMI output with the changed list: not checked.
 Next: the live view while recording (3840x1608 drawn 16:9); RES-Custom: a MOV row that applies the
 five at selection (and a guard so the camera never sees a half-changed set).
+
+## Encoder speed (2026-12-02, camera, RAM, movretarget.py)
+
+The 249 Mpx/s ceiling assumed earlier (UHD tops out at 29.97 in stock MOV) is wrong. MOV FHD
+59.94 GOP retargeted to 3840x2160 (`movretarget.py set 3840 2160`: its bit-rate row 0xC0BC1F00
+{rate 8, 68500}, the live settings, and the FHD conversion entry 0xC073F980) recorded
+**A001_262**: 3840x2160 H.264 High@5.1, 60000/1001, 570 frames in 9.51 s, no timestamp gaps, no
+decode errors, 570 distinct frames (no repeats), ~69.6 Mbit/s (the FHD row's bit rate). That is
+~497 Mpx/s sustained. The picture is the FHD pipeline's frame scaled up (soft), as expected, and the
+FHD mode's frame buffers took 4K frames without a freeze.
+Left as limits for OG4K MOV: the frame buffers (descriptors at 0xC2F31298 are 3840x2160; larger is
+untested) and H.264 level 5.1 (36,864 macroblocks per frame: 3840x2560 = 38,400 does not fit,
+3744x2496 = 36,504 does).
+
+## Shelved / requirements (2026-12-02)
+
+- Level 6.0 / 3840x2560 test shelved (the user). Untested: whether the encoder takes frames above
+  level 5.1's 36,864 macroblocks, and whether the 3840x2160 buffers hold a larger frame.
+- Playback of custom-size clips needs the playback size table (0xC2F0495C) and the HDMI / output
+  list (0xC0BF60C4) to know the size -- RAM-only, so after a reboot the 3840x1608 clips do not play.
+  The build must ADD an entry for the custom size at boot (not overwrite the 3840x2160 one, which
+  would break stock UHD playback), whenever a custom MOV size can exist on the card.
+
+## 3840x2560 (level 6 sizes) test (2026-12-02, camera, RAM) -- un-shelved the same day
+
+MOV UHD 24p GOP; movsrc.py set 2560 on 0xC073F990 / 0xC2F0495C / 0xC0BF60C4, then
+`movsize.py set 3840 2560 --keep-canvas` (p141 stock 3840x2160). **A001_263**: recorded without a
+freeze -- 3840x2560 coded, 24p, 264 frames / 11.0 s, ~119 Mbit/s (the row's 118500), every frame
+distinct, even timestamps. The encoder takes 38,400 macroblocks a frame. But:
+- **The header still says level 5.1** (level_idc 51) -- the stream is out of spec. OpenH264 (the only
+  H.264 decoder in Fedora's ffmpeg / GStreamer here) refuses every frame ("total count of mb exceeds
+  the level limits"); libavcodec's own decoder (PyAV 19) decodes all 264 with no error.
+- **The camera does not play it back** (with the playback and HDMI tables at 2560).
+- **The picture is 2160 good lines + 400 lines of the top of a picture again** (frame 100): the
+  encoder read 2560 lines out of a 2160-line buffer -- past its end into the next one. The scaler
+  did NOT stretch 2160 to 2560. So the frame buffers (0xC2F31298, 3840x2160) must grow before a
+  taller picture can be written into them, or the next buffer is overwritten.
+
+## Level 6.0 in the header (2026-12-02, camera, RAM, levelpatch.py)
+
+The SPS reaches the file only in the moov's avcC box (none in the mdat). Its writer 0xC071D828
+copies the encoder's SPS/PPS (stream info + 0x28) to its stack (0xC071D890: blx memcpy) and takes
+the avcC's profile / compat / level and the SPS bytes from that copy -- one byte (+7) sets the level
+everywhere. levelpatch.py sends that blx to a stub: memcpy, then level_idc 51 -> 60 when the live
+settings' frame has more than 36,864 macroblocks. **A001_264** (3840x2560, 24p, 240 frames): avcC
+`01 64 00 3c`, SPS `67 64 00 3c ...`; ffprobe: High, level 60; libavcodec decodes all 240, distinct,
+no error. OpenH264 still refuses it -- now because it has no level 6.0 at all ("ParseSps():
+level_idx (60)"; it stops at 5.2), not the frame size. Stock sizes keep 5.1 (the stub's check).
