@@ -93,10 +93,60 @@ trying.
   The bit-rate table does feed the MOV set-up; the rest of the pipeline keeps its own 3840x2160
   (buffers, scaler, the encoder's own settings) and the mismatch locks it up.
 
-## Verdict (2026-12-02): parked
+## Verdict (2026-12-02, first): parked -- reopened the same day (the user: "we're going to make it work")
 
 The canvas sets the picture's area and rows (as in CinemaDNG); the encoder's frame size comes
 from the bit-rate table plus copies and code elsewhere that must change together. A table edit
 alone freezes the camera. Custom MOV sizes would need the whole MOV set-up traced and changed
 consistently (likely code, not only tables) -- a project of its own, with a freeze risk at every
 step. The CinemaDNG formats are unaffected.
+
+## Reopened: 3840x1608 MOV works (2026-12-02, RAM only)
+
+- **Why table edits froze.** 0xC0389EC0 fills the recording job from the movie settings (the object
+  at [0xC3075194 + 0x5C], 0xC0021B20/B60: +0x00/+0x04 and +0x1C/+0x20 = w, h) and looks the bit-rate
+  row up by them (0xC0388898; rows at 0xC0BC1C54, 9 words {w, h, flag, rate, rate, .., bit rate},
+  13 ALL-I then 13 GOP): a row with the right width and another height **asserts** (0xC0011100,
+  RecMgrBehavior_w71c1.cpp line 0x18B) -- the freeze. And at record start the camera **rewrites
+  the settings' size from a source table**, so editing the settings alone is undone.
+- Tools (tools/probe): `movsize.py` (the GOP UHD rows + the settings in one interrupts-off routine,
+  optionally p141), `movsrc.py` (candidate source tables), `movwatch.py` (polls the settings, job,
+  encoder, scaler and display blocks ~1 ms apart and logs every change until the link dies),
+  `assertlog.py` (assert -> logged no-op; not needed in the end). A hardware watchpoint on the
+  settings is not possible: writing DBGBCR/DBGWCR (ARMv7.1 debug, CP14) stalls the camera.
+- **The source** is among 15 places holding 3840, 2160 (`movsrc.py` list: table A 0xC0B88B3C..6C,
+  0xC2F0495C, 0xC0BF60C4, 0xC0737C68, 0xC073F990, 0xC073FFDC, 0xC07459A0/B8, 0xC0CBDFF0, 0xC0CBE004,
+  0xC0D04CC4, 0xC2E4D96C): with their heights 1608 the record start sets the settings, encoder
+  sizes and scalers to 1608 (watch log). Not narrowed down yet.
+- **Recipe that records** (MOV UHD 24p GOP): the 15 sources + the four GOP UHD bit-rate rows + the
+  live settings at 1608 together, **p141 left stock**. A001_253: H.264 High@5.1, 3840x1608, 24p,
+  ~126 Mbit/s, decodes cleanly, the picture a clean trim of the UHD frame ("the image looks good").
+- p141's picture must NOT be cut to 1608 too: the scaler before the encoder trims the 16:9 picture
+  to the encoder's size itself, so a 1608 picture was trimmed twice and stretched ~1.34x
+  (A001_250 / 251).
+- Next: narrow the 15 sources to the real one; the live view while recording (3840x1608 drawn 16:9);
+  then the RES-Custom side (a MOV row: the source, the bit-rate rows, the settings guard, the
+  re-select at boot), and sizes wider than 3840 (buffers at 0xC2F31298.. are 3840x2160).
+
+## The source, narrowed down (2026-12-02, camera, RAM)
+
+Halving the 15 places (each test: the GOP UHD bit-rate rows + the live settings at 1608 and a
+subset at 1608; a wrong subset freezes at record start -- the settings come back 2160):
+- **Recording:** the source is **0xC073F990**, the UHD entry of the `MenuItemMovieRecSize`
+  conversion table (right after its name string: {2, 1920, 1080}, {3, 3840, 2160}) -- the record
+  start converts the resolution setting (3 = UHD) to the frame size through it.
+- **Playback** froze with only that one changed; it also needs **0xC2F0495C**, the playback size
+  table of XC_MoviePlay.c ({w, h, 6/3, 1, 0}: 3840x2160, 1920x1080, 1280x720, 640x480) -- alone it
+  plays with heavy artifacts -- and **0xC0BF60C4**, the HDMI / output size list ("HdmiRec",
+  "HdmiRaw", 4096x2160, 3840x2160, 1280x720; FHD / UHD / DCI4K) -- with both, clean.
+- **Table A (0xC0B88B3C) is not needed.**
+
+**Minimal recipe** (MOV UHD 24p GOP -> 3840x1608): 0xC073F990, 0xC2F0495C, 0xC0BF60C4 heights; the
+four GOP UHD bit-rate rows and the live settings together (one interrupts-off routine); p141 stock.
+Records and plays back cleanly on the camera.
+
+Notes: the settings' second pair (+0x1C/+0x20) is 9520x6328 on some boots (not the movie size;
+movsize.py leaves it then). 1608 is not a multiple of 16 (coded 1616, cropped); 1600 (2.40:1)
+would be the safer height. HDMI output with the changed list: not checked.
+Next: the live view while recording (3840x1608 drawn 16:9); RES-Custom: a MOV row that applies the
+five at selection (and a guard so the camera never sees a half-changed set).

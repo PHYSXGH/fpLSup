@@ -17,7 +17,8 @@ from recdiag import rd, flush
 RANGES = [(0xC0B00000, 0xC0E00000), (0xC2D00000, 0xC8000000)]
 CH = 8 << 20
 BLOCK = (0xC31DD800, 0xC31DDC00)
-EARLY = [(0xC31C0000, 0xC3300000), (0xC3700000, 0xC3800000), (0xC3020000, 0xC3030000)]   # `early`: the set-up globals, ~2.3 MiB        # the recording set-up (ISSUES.md 2: +0x15C.. offsets, +0x1BC read)
+EARLY = [(0xC31C0000, 0xC3300000), (0xC3700000, 0xC3800000), (0xC3020000, 0xC3030000),   # `early`: set-up globals,
+         (0xC3400000, 0xC3440000), (0xC3580000, 0xC35B0000), (0xC38C0000, 0xC38E0000)]   # display table, MOV encoder / scaler / job
 REC_FLAG = 0xC347ED4C + 0x157          # byte: 1 while a movie records
 
 
