@@ -1,0 +1,102 @@
+# Custom resolutions in MOV on the fp L: first look (2026-11-11)
+
+Static reading of `out_fpl/MAIN_c0000000.bin` only. Nothing tried on the camera.
+
+## Where RES-Custom stands
+
+The core only goes live when the recording format is CinemaDNG: `ogc_fmt` (the format setter hook,
+`C005BE58` on the fp) latches the format in `S.FMTLATCH` and `transact` takes the row down unless it
+is 0 ("the MOV guard", OG_MULTIFORMAT_CORE_DESIGN.md). In MOV every custom row is stock UHD. That
+is by design, not a failure: every hook (picker entries, virtual profiles in the CinemaDNG class
+p2001..2989, the raw raster) is for the CinemaDNG path.
+
+## How stock MOV is built
+
+- **Profiles p101..989 are MOV** (822; classifier flag as CinemaDNG's). They have **no raw raster**
+  (+0x00 / +0x04 = 0). The buffer CinemaDNG profiles use as the *preview* (+0x0C / +0x10, active
+  +0x20 / +0x28) is, in MOV, **the picture that is encoded**: 3856x2170 / 3840x2160 for UHD
+  (p101: +0x44 2), 2864x1612 .. 3024x1702 for FHD (+0x44 1; scaled again to 1920x1080 later).
+- **The sensor reads are the ones our formats use**: 4784x2700 (U48K's mode family; p101, UHD),
+  4784x1700 (W48K's; FHD high rates), 6288x2174 (UHDC's; FHD), 8208x4320, 9568x5382, 3184x1796.
+  Read -> picture by +0x60 / +0xD0 (1269 = 4784 -> 3856) as in CinemaDNG. So the sensor / scaler
+  half of a custom MOV size is the canvas, which RES-Custom already drives.
+- **The encoder half is table-driven with fixed sizes:**
+  - `0xC0B88B3C`, rows {w, h, rate, code}: 4096x2160 @ rate 2 (24.00; code 56), 3840x2160 @ rates
+    1..4 (23.98 .. 29.97), 1920x1080 @ rates 1..10 (.. 119.88). A **DCI 4K 24p row exists** that
+    the menu does not offer.
+  - `0xC0BC1C9C..`, rows with a bit rate (438500 / 138500 / 118500 / 98500 kbit/s: ALL-I UHD / FHD,
+    GOP UHD / FHD), w, h, a size flag, the rate: only 3840x2160 and 1920x1080.
+  - `0xC0741804`: a size list 4096x2160, 3840x2160, 1280x720, 1920x1080.
+- **Throughput:** stock's fastest modes are UHD 29.97 and FHD 119.88 -- both 248.6 Mpx/s. That
+  equality suggests the encoder's limit is about 250 Mpx/s (not proven).
+
+## What that means per format
+
+| Format | Picture | Mpx/s at 23.98 / 29.97 | Verdict |
+|---|---|---|---|
+| UHDC | 3840x2160 | 199 / 249 (59.94: 497) | Up to 29.97 it is what stock Crop Mode MOV already gives; the point of UHDC (48..59.94) is twice the encoder's apparent limit. |
+| W48K | 4768x1680 (8.0 Mpx) | 192 / 240 | Fits the throughput up to 29.97 and H.264 level 5.1's frame size (31,694 macroblocks <= 36,864). Open: 4768 is wider than anything in the tables (4096). |
+| OG4K | 3840x2552 (9.8 Mpx) | 235 / 294 | 23.98 / 25 fit the throughput. 38,400 macroblocks > 36,864 (level 5.1 / 5.2): needs level 6 or a slightly smaller 3:2 (3744x2496 = 36,504). Taller than anything in the tables (2160). |
+| U48K | 4768x2672 (12.7 Mpx) | 305 / 382 | Over the limit at every rate. |
+| OG48K | 4768x3176 (15.1 Mpx) | 363 / 454 | Over the limit at every rate. |
+| (DCI 4K) | 4096x2160 | 212 / 265 | Already in the encoder table at 24.00: the cheapest new MOV size to try. |
+
+## What a build would need
+
+1. Core: let chosen rows stay live in MOV; MOV picker entries; virtual profiles in the MOV class
+   (p101..989) whose canvas carries the picture size (+0x0C / +0x10 / +0x20 / +0x28), read and scale.
+2. Encoder: where the frame size reaches the H.264 encoder (SPS) and the file writer (track
+   header), and whether sizes outside the tables are refused, clamped or simply used; a bit-rate
+   row for the new size.
+3. In-camera playback of the clip, the live-view box (as UHDC / W48K), menu / label work.
+
+## Cheapest first experiment (RAM only, no card change)
+
+In stock MOV UHD: change the live MOV profile's picture to something *smaller* than UHD and inside
+every limit (e.g. 3840x1608, 2.39:1: +0x10 / +0x28 and the matching table rows), record, and look
+at the file: its SPS size, whether it plays, whether the picture is right. That says whether the
+encoder takes its size from the canvas / tables at all. Only then are 4096x2160 and W48K worth
+trying.
+
+## Camera tests (2026-12-02, RAM only, stock MOV UHD 24p GOP)
+
+- The profile a MOV UHD 24p GOP take builds is **p141** (tools/probe/pidring.py): read 9568x5382,
+  scale 2539 (2.48x), buffer 3856x2170, active 3840x2160, +0xD8 / +0xE0 3856 / 2170, rate 24f.
+- **Test 1, canvas only** (p141 +0x10 1618, +0x28 1608, +0xE0 1618): records without errors; the
+  recording live view is stretched vertically; the file (A001_243) is still **3840x2160**, H.264
+  High@5.1, its picture **stretched vertically ~1.34x** (2160 / 1608) against A001_242 (stock).
+  So the canvas sets the area and rows of the picture, and a scaler after it fits the picture to
+  the encoder's fixed 3840x2160.
+- **Test 2, + the encoder table row** (0xC0B88B5C {3840, 2160, 2, 51} -> 1608, written in live view
+  before the take): unchanged -- A001_244 3840x2160, stretched as in test 1. That table is not
+  where the encoder's size comes from at record time (or it is read earlier: boot / mode change).
+- Open: where the encoder (and the scaler before it) takes 3840x2160 from. Next: a record-start
+  RAM dump in MOV (recdump.py early) diffed against stock, for the encoder's configuration; or the
+  code that reads 0xC0B88B3C / the bit-rate table and when it runs.
+- **Test 3, the same + re-selecting** (FHD -> UHD and MOV -> CinemaDNG -> MOV after the RAM
+  writes): unchanged -- A001_245 3840x2160, stretched. The table at 0xC0B88B3C does not set the
+  encoder's frame size even when the MOV set-up is rebuilt.
+- **Record-start dumps, MOV UHD 24p GOP vs FHD 24p GOP (tools/probe/recdump.py, same boot):** the
+  encoder's job settings (0xC38D5E30 / 0xC38D69C4: GOP bit rate 118500 / 58500, 3840x2160 /
+  1920x1080, frame area 8294400 / 2088960), encoder sizes (0xC375E1A4..), a scaler in -> out
+  (0xC3414754: 3840x2160 -> 3840x2160; the 1608 test's stretch), and a movie-settings block copied
+  six times ({3840, 2160, 4, 1, 1, 2, 0, 3840, ...}).
+- **Test 4, the movie-size list** (0xC0741804 {3840, 2160, 1280, 720, 1920, 1080}; UHD -> 1608,
+  re-selected): unchanged -- A001_249 3840x2160, stretched.
+- **Test 5, the bit-rate table** (0xC0BC1C74.., rows {.., bit rate, w, h, size flag, rate, rate};
+  the three UHD GOP rows 118500 / 3840 / 2160 -> 1608, written in MOV UHD 24p live view): **the
+  camera froze at once**, before any take. These rows are read continuously in MOV standby: the
+  strongest candidate for the encoder's size. Next: write only the 24p row while in MOV FHD, then
+  switch to UHD.
+- **Test 6, only the UHD 24p GOP row** (0xC0BC1E6C -> 3840x1608) + p141's 1608 picture, written in
+  MOV FHD standby (no freeze then): selecting UHD and going back to live view **froze the camera**.
+  The bit-rate table does feed the MOV set-up; the rest of the pipeline keeps its own 3840x2160
+  (buffers, scaler, the encoder's own settings) and the mismatch locks it up.
+
+## Verdict (2026-12-02): parked
+
+The canvas sets the picture's area and rows (as in CinemaDNG); the encoder's frame size comes
+from the bit-rate table plus copies and code elsewhere that must change together. A table edit
+alone freezes the camera. Custom MOV sizes would need the whole MOV set-up traced and changed
+consistently (likely code, not only tables) -- a project of its own, with a freeze risk at every
+step. The CinemaDNG formats are unaffected.
