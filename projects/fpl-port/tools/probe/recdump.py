@@ -1,6 +1,6 @@
 """Dump camera RAM the moment a recording starts (read-only).
 
-    FPSUP_CAMERA=fpl PYTHONPATH=fpSup/fp_usb_shell python3 recdump.py OUTDIR [now|quick|early]
+    FPSUP_CAMERA=fpl PYTHONPATH=fpSup/fp_usb_shell python3 recdump.py OUTDIR [now|quick|early|span|spannow]
 
 Waits for the movie-recording flag (byte +0x157 of the object FUN_c035b4e8 returns, 0xC347ED4C on the
 fp L; the fp's FUN_c035b2d0 / 0xC347DF38, CAMERA_STATE_SOURCES.md) to turn 1, then dumps RANGES through
@@ -19,6 +19,9 @@ CH = 8 << 20
 BLOCK = (0xC31DD800, 0xC31DDC00)
 EARLY = [(0xC31C0000, 0xC3300000), (0xC3700000, 0xC3800000), (0xC3020000, 0xC3030000),   # `early`: set-up globals,
          (0xC3400000, 0xC3440000), (0xC3580000, 0xC35B0000), (0xC38C0000, 0xC38E0000)]   # display table, MOV encoder / scaler / job
+SPAN = (0xC3000000, 0xC4000000)       # `span` / `spannow`: the set-up / pipeline / encoder area (16 MiB)
+SPAN_DELAY = 0.5                       # 0.5 s after the flag (the encoder job is filled by then; MOV
+                                       # 3840x2560 takes lose the USB shell ~4 s in) -- diff the two
 REC_FLAG = 0xC347ED4C + 0x157          # byte: 1 while a movie records
 
 
@@ -43,6 +46,26 @@ def main():
     assert caps and caps['xfer'] >= CH, caps
     if len(sys.argv) > 2 and sys.argv[2] == 'now':
         dump(out)
+        return
+    if len(sys.argv) > 2 and sys.argv[2] in ('span', 'spannow'):
+        a, b = SPAN
+        flush()
+        P.mem_window(0, a - 0x80000000, b - a, 1)
+        if sys.argv[2] == 'span':
+            fl = lambda: (rd(REC_FLAG & ~3)[0] >> (8 * (REC_FLAG & 3))) & 0xFF     # noqa: E731
+            if fl():
+                raise SystemExit('the recording flag is already set: stop recording first')
+            print('waiting for a recording ...', flush=True)
+            while not fl():
+                time.sleep(0.05)
+            print('record started', flush=True)
+            time.sleep(SPAN_DELAY)
+        os.makedirs(out, exist_ok=True)
+        t0 = time.time()
+        flush()
+        for p in range(a, b, CH):
+            open(os.path.join(out, f'ram_{p:08x}.bin'), 'wb').write(P.mem_read(p - 0x80000000, CH))
+        print(f'span dump in {time.time() - t0:.2f}s', flush=True)
         return
     quick = len(sys.argv) > 2 and sys.argv[2] == 'quick'
     early = len(sys.argv) > 2 and sys.argv[2] == 'early'

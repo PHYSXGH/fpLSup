@@ -214,8 +214,9 @@ looked missing; they were on the card all along.
   2160 from one of 17 more {3840, 2160} places in the image (movsrc.py set 2560 on all 17 kept it at
   2560: scaler 2560 -> 2560) -- the picture did not change (A001_269).
 - The encoder job (0xC38D5E20) still says 8,294,400 bytes a frame x 6 (= 3840x2160): not from pool
-  entry +0x2C, not from settings copy3 (0xC39F7274, the one copy a rate change leaves at 2160), not
-  from entry +0x134 (that one flashes artifacts in live view). The recording job's set-up
+  entry +0x2C, not from settings copy3 (0xC39F7274, the one copy a rate change leaves at 2160).
+  (Entry +0x134 was wrongly listed here as not the source: in its take the link died before the job
+  filled in. It IS the source -- "The encoder's frame size, found" below.) The recording job's set-up
   (0xC0389EC0) does not compute it either. Next: a RAM search for stored 8294400 / 2160 around the
   encoder's set-up, at record start.
 - Also not the source (the two takes after A001_270; clips not read back, the user saw the same squeeze and pink band): the pipeline object's own pool copy
@@ -229,6 +230,53 @@ looked missing; they were on the card all along.
 - Next: a record-start RAM dump (0xC3000000..0xC4000000) with and without the set-up, diffed for
   words written as 2160 / 8294400 at record start, then the code writing them.
 
+## The encoder's frame size, found (2026-12-04, static + the 2026-12-02 watch logs)
+
+- The recording job is the object at **0xC358E954** (getter 0xC0389E28; my "recjob 0xC358E940" dumps
+  are it from -0x14). 0xC0389EC0 fills +0x00/+0x04 (w, h) from the settings; **0xC038A178** fills
+  +0x44/+0x48 (recording region, size), +0x4C/+0x50/+0x54 (0x50800480, 0x5B800B80, frame base
+  0x51501000) and **+0x58 frame count / +0x5C frame bytes** (0xC358E9AC / 0xC358E9B0: 6 / 8294400).
+- Those two come from **0xC04369D8** (via 0xC0436AF0): the buffer manager (0xC04398B0(3) -> vtables)
+  returns a pointer to a **pool entry** {w, h, x, y, w, h, fmt, count, bytes, 1, bank}, which
+  0xC0436750 copies into the frame planner **0xC375E208** (+0x18 base, +0x1C.. the entry: this is
+  the "encoder input-frame record 0xC375E220"), and the job takes count / bytes from the copy.
+- The entry is **0xC2F31298 + 0x134** (3840x2160, fmt 1, 6 frames, 8294400, bank 1) in UHD -- the
+  only RAM match, byte-for-byte; FHD uses +0x18C (1920x1080, 2088960) the same way.
+- The watch logs agree: in every take the planner's copy came up 3840x2160 except the +0x134 take
+  (watch_fb134.log, 100.054 s: 3840x2560) -- whose link died 3.4 s later, before the job filled in,
+  so "not the source" was never measured. That take's clip (the user saw the live view squeezed
+  with the pink line, as always, plus artifact flashes) was not read back.
+- Region 8 (0x51501000, 64 MB) holds 6 x 9830400. The artifact flashes: +0x134 is also the pool
+  the live view's 4K -> FHD / 720 downscale paths were wired to at boot (0xC043A9xx), whose
+  buffers were carved at 8294400.
+- **A001_272** (that +0x134 take, read back 2026-12-04): 3840x2560, 29.97, 210 frames, all distinct,
+  no decode errors. The repeated top is GONE and the picture runs to ~line 2360 (pink below, was
+  ~1990 -> 2160); the top third is striped / interleaved garbage (the live view's buffers sharing
+  the grown entry). Right lever, wrong place to pull it.
+- **framepatch.py** (the copies patched, the table stock; H from the live settings): the job came
+  up 6 x 9,830,400 and both encoder jobs 3840x2560 / 9830400 -- but ~1 ms later the planner's slot
+  went back to 3840x2160 / 8294400, the recording stopped itself after ~2 s with no clip and no
+  message, the live view flashed artifacts, then the camera froze (battery pull).
+  Next: the stub now logs every call (caller, entry, height before / after) and takes H from its
+  own word, not the settings; movwatch streams the log -- to find what rewrote the slot.
+- **The second writer:** 0xC0437200 refreshes the planner's four slots from the manager with its
+  own inline 11-word copy (0xC0437234..64, no call) -- at record start, after the patched copy.
+  framepatch.py now also sends its last store (0xC0437264 `stm r2, {r0, r1}`) to the stub.
+  **A001_275** (6 x 2560): the planner stays 2560; 40 s, 1200 frames, distinct, no gaps, level 6.0,
+  the repeated top gone -- but the top ~880 lines striped and the live view flashing.
+- **The 64 MB region overflowed:** the planner lays its slots out back to back from 0x51501000
+  (0xC0436FB0): stock 6 x 8294400 then the 1920x1080 x4 pool, ending 0x55447000, inside region 8
+  (to 0x555005C0); 6 x 9830400 pushes that pool 9.2 MB later, 8.4 MB past the region's end.
+  `framepatch.py install 2560 5` (5 frames: 49,152,000 < stock 49,766,400; slot 1 at 0x543E1000,
+  ends 0x553B1000): **A001_276 / 277** -- 240 and 840 frames, 3840x2560, all distinct, no gaps, no
+  errors, **no stripes, no repeated top**: a clean picture to ~line 2360. Left: the pink band below
+  ~2360 (and in the stock-buffer takes below ~1990 of 2160: the same 92 % -- a vertical scale, not
+  a buffer); the live view squeezed with a pink line while recording (the user); the clip counter
+  uneven.
+
 Probes (RAM only): mov32.py (picker entry -> mode 3, p101 3:2), fbuf.py (pool entries, `set H [offs]`),
 movsrc.py on the 3 size tables + the 17 other {3840, 2160} image pairs, movsize.py --keep-canvas,
 levelpatch.py; set the frame rate away and back after them so the picker re-reads its entry.
+framepatch.py `install 2560 5` (before the rate change) for the encoder's tall frames; copy3 / copy4
+to 2560 after it; movwatch.py streams the planner, the job and the patch's call log; recdump.py
+`span` / `spannow` dumps 0xC3000000..0xC4000000 at / before record start.

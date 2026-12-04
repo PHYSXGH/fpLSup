@@ -6,7 +6,9 @@ Re-reads a few small blocks as fast as the shell allows (CPU reads, no cache flu
 logs each word that changes, with the time since the watcher started -- so a record start that
 hangs the camera within ~0.15 s (MOV_CUSTOM_RES.md) still leaves its last state in the log.
 Blocks: the movie settings, the recording job, the encoder's job settings (x2), the encoder sizes,
-the scaler (x2), the display table entry 0 -- addresses from the stock record-start dumps.
+the scaler (x2), the display table entry 0 -- addresses from the stock record-start dumps -- and the
+frame planner (0xC375E208: its copy of the pool entry the encoder's frames are carved by) and the
+recording job's frame fields (count, bytes).
 """
 import sys, time
 import putfile as P
@@ -14,8 +16,18 @@ import putfile as P
 BLOCKS = {'settings': (0xC3074BA8, 12), 'copy1': (0xC31F6ABC, 9), 'copy2': (0xC35A9D88, 9),
           'copy3': (0xC39F7274, 9), 'copy4': (0xC3A36258, 9), 'copy5': (0xC3B0C7B4, 9), 'recjob': (0xC358E940, 24), 'encjobA': (0xC38D5E20, 20),
           'encjobB': (0xC38D69B4, 20), 'encsize': (0xC375E1A0, 40), 'scalerA': (0xC3414744, 12),
-          'scalerB': (0xC3414B58, 12), 'disp0': (0xC302439C, 16)}
+          'scalerB': (0xC3414B58, 12), 'disp0': (0xC302439C, 16),
+          'planner': (0xC375E208, 0x40),   # 4 slots at +0x18 + 0x34 i: {base, the pool entry copied, id}
+          'recframe': (0xC358E998, 8)}     # region, region size, .., frame base, count, frame bytes
 REC_FLAG = 0xC347ED4C + 0x157
+
+try:                                       # framepatch.py's call log, when it is installed
+    import json, os
+    import framepatch
+    _d = framepatch.data_at()
+    BLOCKS['fpatch'] = (_d, 3 + 4 * framepatch.RING)
+except (OSError, ValueError, KeyError, ImportError):
+    pass
 
 
 def main():
