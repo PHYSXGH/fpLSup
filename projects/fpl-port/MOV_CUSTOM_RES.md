@@ -273,10 +273,119 @@ looked missing; they were on the card all along.
   ~2360 (and in the stock-buffer takes below ~1990 of 2160: the same 92 % -- a vertical scale, not
   a buffer); the live view squeezed with a pink line while recording (the user); the clip counter
   uneven.
+- **Geometry is right** (A001_278 + still SDIM0693, same tripod position, a round disc): the disc's
+  horizontal / vertical chord ratio is 1.024 in the clip, 1.019 in the still -- no squeeze (0.5 %,
+  within the measurement). The clip is the full 3:2 picture. The resizer's register list in RAM
+  (0xC53E0E80..: {reg, value}) programs 4784x3190 in -> 3856x2568 out, ratio 1269/1024 both ways.
+- **The "pink band" is colour only:** below row ~2360 the luma carries the scene's normal detail;
+  U / V jump by about +30 / +20 (A001_277 frame 100). A chroma stage, not the picture's height.
+  A 4784x2700 -> 4784x2688 stage list (the 16:9 read) is still programmed next to it.
+  Correction: those {reg, value} lists (0xC53E0000..0xC53F8000) are per-sensor-mode descriptions
+  built at boot ("1:N" = mode N: 98, 155, 188...), not the live state -- the 3:2 set-up changes 5
+  words in that 2 MB. The chroma shift starts at row 2360 / 2364 (A001_278 / 277), fading in over
+  ~10 rows.
+- **Buffer test** (p101 +0x10/+0xE0 2570 -> 2770, picture 2560, read 3190): **A001_279** solid
+  white (Y 255, UV 128) to row ~2300, black below; white live view; no freeze. disp0 followed the
+  buffer (2756 rows, offset -98). The buffer height must match the resize (3190 / 1.239 = 2574):
+  this cannot move the band on its own -- inconclusive, reverted.
+- **Not the sensor, not the encoder:** RES-Custom OG4K (CinemaDNG, the same 4784x3190 mode-98 read)
+  was clean edge to edge, and the band is equally strong in I and P frames (A001_278 / 280, frames
+  0..39) -- it is in the picture the encoder is handed. The non-recording live view (1620x911 YUYV at
+  0x49801000, read over USB) has no band; the recording live view has it (the user).
+- **Mode 3's sensor-table record** (0xC0B93B04: out 0x0, fields 8,7 / word 23 = 36) given mode 98's
+  values (4768x3168, 8,10, 16) before the rate switch: **A001_280** unchanged (band from row ~2360).
+  Mode 3's window record (0xC0BB37C0..: 4784x3190, 1,125,210,2,15) already equals mode 98's.
+- **The band's colour** (A001_280, the same surfaces just above / below): grey (188,186,172) ->
+  (246,161,251), beige (126,103,83) -> (191,101,187); clipped white stays white; green roughly kept,
+  red and blue lifted to about the same level -- a magenta offset, not a vignette.
+- **The raw frames are sized right:** the recording keeps 8 raw frames (descriptors 0xC358A440 +
+  0x660 i: w/h at +0x30, buffer +0x78, bytes +0x7C): 3856x2570 x 1.25 B (10-bit) = 0xBD0480 each,
+  back to back without overlap (0x59215400.., 0x80000400..; stock 3856x2170 = 0x9F9940). Both
+  resizes happen before them.
+- **Reading a smaller window moves the band** (p101 +0xF4/+0xF8 4416x2940, +0x60/+0xD0 1173 = 1.145
+  on both axes; the disc stays round): **A001_281..283** band from row 2158 (84 %), every frame of all
+  three takes. So it is not a fixed sensor row: read 3190 -> raster 2365 (and 1995 of 2170 with the
+  1.47 squeeze), read 2940 -> raster 2163. The user: colours during the recording look a bit
+  different from the preview, as a whole.
+- rawgrab.py (dumps two of the raw frames while a take records; full 3190 read, the band showed in
+  the live view): ring buffers 0 and 1 (0x59215400, 0x59DE5C00) read ~10 s into the take hold only
+  fill (0x00 / 0xFF, 33 and 253 distinct byte values) -- no picture. The first two slots are not
+  where the recording's frames go (or not at that moment); the USB link died before slots 2..7 could
+  be sampled. Front end vs back end still open.
+  Second take (rawgrab.py v2, windows opened beforehand over the known addresses): the descriptors
+  are 0 in live view and filled at record start (the same 8 addresses); ~6 s in, **all eight slots
+  are one fill value** (64 KiB from the middle of each). So this ring is allocated for the movie but
+  the recording's frames do not pass through it -- correction to "the raw frames are sized right /
+  both resizes happen before them" above: those are not the picture's raw frames. (Descriptor reads
+  over USB take ~0.7 s each while a 3:2 take records.)
+- **Lead: the image path's slot 0 never takes the recording profile in 3:2 takes** (static, the
+  dumps). The path slots (0x1B0 B each from 0xC31DD978; ISSUES.md's "canvas copy" 0xC31DD8C8: +0xF4
+  / +0xF8 = slot +0x44 / +0x48 read size, +0x1C ratio, +0x4C / +0x50 binning) are set up once by
+  0xC01CDEB0 (one caller, the init 0xC012D6A6) and refreshed at record start. In **every** recording
+  dump of 26 -- stock MOV UHD 24p (read 9568x5382, raster 3856x2170, ratio 2539, buffer sizes at
+  0xC31DDAC0 = 0x9F9930 / 0x7F8008 / 0x5C02B0, and six image-buffer records 0xC375E9C0 + 0x178 i ->
+  3840x2160 fmt 3 0x9F9930), MOV FHD, UHDC, U48K, W48K, the crop step -- slot 0 holds the recorded
+  format's profile; in both 3:2 recordings (span_geo, span_rec, 0.5 s in) it still holds live
+  view's (read 3184x1276, binning 3 / 5, 1928x1081, ratio 1692, sizes 0x27EAEC / 0x1B1808, the
+  records 1620x911), word for word the idle dump. Missing reference: a stock UHD 29.97 (p101,
+  binned) recording -- movwatch.py now watches slot 0, the sizes and one record.
+  **Ruled out (camera, movwatch.py, same boot):** stock UHD 29.97 switches slot 0 0.15 s after the
+  recording flag (read 4784x2700, binning 2 / 2, raster 3856x2170, ratio 1269 / 1269 -- the
+  vertical one computed, the canvas holds 1023 -- sizes 0x9F9930 / 0x7F8008 / 0x5C02B0, the record
+  3840x2160); the 3:2 take switches it **0.64 s** after the flag, consistently: read 4784x3190,
+  raster 3856x2570, 1269 / 1269, sizes 12,387,440 / 9,891,848 / 7,102,000 (stock + exactly 400
+  rows each), the record 3840x2560. The 0.5 s span dumps were simply taken before the later switch.
+- **Not the sensor mode, not the read height** (camera, RAM): mode 3's register record +0x40 30 ->
+  10 (mode 98's; the only word their 0x460-B records differ in): **A001_288** band from 2362. The
+  picker entry on mode 98 itself: **A001_289** (570 frames, fine) band from 2362. p101 read 4784x2940
+  (full width, picture visibly stretched): **A001_290** band from 2358-2364 -- the same picture row.
+  (The timing table 0xC0B90FF8 +0xC / +0x10: first line 20 / end 3210 for modes 3, 98, 143; 264 /
+  2964 for mode 155 -- a near-coincidence with the band's sensor line, ruled out by these takes.)
+- **It is the lens colour shading** (2026-12-04): lens corrections off in the menu: **A001_291** band
+  (U 116 -> 151, V 150 -> 188 at row 2364); **no lens: A001_292** no colour step anywhere (largest
+  0.3, an even lit field). The colour shading cannot be switched off for L-mount lenses (the user).
+  The band's colour is an offset strongest in the shadows (dark cork R x1.7 B x2.8, grey x1.3 / x1.4,
+  clipped white unchanged).
+- **The colour shading, traced (static, 2026-12-09):** the gains are 2 planes x 32 x 32 u16, 512 =
+  1.0 (fp: ctx+0x190, HDR_PRODUCERS.md 2.3 / 2.5; in CinemaDNG they become a GainMap over the whole
+  active area, which is why OG4K's DNGs were clean). Found in the RAM dumps by shape at 0xC489F800
+  (twin 0xC48A1800): smooth, symmetric top / bottom, plane 0 512 -> ~580 at the corners, plane 1 512
+  -> ~480 -- row 31 is normal, so the table is not the band; the hardware's placement of the grid is.
+  ISP blocks (register map 0xC01993xx; dump 0xC0156AF0): SHADING1 0x30113500 x 53 (2-D), SHADING2
+  0x30113700 x 3 + R / GR / GB / B 0x3011370C.. x 15 each, 24 u16 per plane packed in pairs by
+  0xC0101716.. (a 1-D curve: radial peripheral illumination -- cannot make a horizontal band).
+  Register shadows at 0x3021xxxx + instance offset (0xC07D1AA4: 0, 0x30000): SHADING1 +0x7B8,
+  SHADING2 +0x88C. SHADING1: reset by 0xC0115358 (zeros, 0x08FC0000 at +0x10 / +0x50 / +0x90),
+  enable +0 bit 0 and mode +4 bits 0-1 (0xC0196xxx); its geometry goes through the generic block
+  path (not traced). Check: tools/probe/shadwatch.py reads the registers, both shadows and the
+  table's first row through a take (stock UHD, 3:2 JPEG, 3:2 MOV) -- the grid's vertical extent is
+  the field that differs.
+- **Found and fixed: the colour shading's centre** (camera, 2026-12-09). shadwatch.py: the register
+  shadows hold the values (the registers themselves read 0 outside the moment of the switch).
+  SHADING2's shadow (0x3021088C): +8 = 32, and each colour plane's first word = the shading centre
+  (x, y) in 2-pixel units, 13 bits each -- live view 0x010F01E1 (481, 271), stock UHD recording
+  0x021F03C4 (964, 543), **the 3:2 recording 0x134503C4: y 0x1345 = -3259** (13-bit), the centre
+  ~6500 rows above the picture; the band is where the distance from it overflows (an arc of a huge
+  circle: lower in the middle, 2364 vs 2356 at the sides). Writing the shadow (shadfix.py) does not
+  hold: the firmware rewrites it within 0.25 s. The word comes from 0xC011CC88 (y = ([obj+0x14] +
+  ((optical y 3168 - sensor h 6338 / 2) << 8) / scale) / 2, the globals at 0xC31D5950 / 0xC2F1BBF0
+  sane), via the wrapper 0xC011C498(obj) (+ 0xC011C4B0, 0xC011D0E0), whose only caller is `blx` at
+  0xC02BE0C0 (ARM, in 0xC02BE0A8). tools/probe/shadobj.py hooks that `blx` (log ring, emulated in
+  unicorn): live view obj 0xC3AB8058 {1928, 1082, 0, 96, 963, 542, ..} (+0 / +4 frame, +0x10 /
+  +0x14 centre); the 3:2 recording obj {3856, 2570, 2, 2, 1928, **0xFF98A68A** ..}: width, height,
+  centre x right, centre y garbage (-6,773,110), rewritten on every call. With the fix on (centre y
+  outside 0..height -> height / 2 = 1285; stock / live view pass untouched; `shadobj.py install 1`):
+  **A001_297** -- 210 frames, 3840x2560, **no band**: the largest chroma step in a frame 0.3 (15..35
+  with the band), U / V equal above and below row 2360; no pink line in the recording live view (the
+  user). Who computes the bad +0x14 is not traced; the hook repairs it at the one place it is used.
+  For RES-Custom: the same repair at 0xC02BE0C0 (or in the code that fills obj+0x14).
 
 Probes (RAM only): mov32.py (picker entry -> mode 3, p101 3:2), fbuf.py (pool entries, `set H [offs]`),
 movsrc.py on the 3 size tables + the 17 other {3840, 2160} image pairs, movsize.py --keep-canvas,
 levelpatch.py; set the frame rate away and back after them so the picker re-reads its entry.
 framepatch.py `install 2560 5` (before the rate change) for the encoder's tall frames; copy3 / copy4
 to 2560 after it; movwatch.py streams the planner, the job and the patch's call log; recdump.py
-`span` / `spannow` dumps 0xC3000000..0xC4000000 at / before record start.
+`span` / `spannow` dumps 0xC3000000..0xC4000000 at / before record start. shadobj.py `install 1`
+repairs the colour-shading centre (the pink band); shadwatch.py logs the shading register shadows;
+rawgrab.py samples the raw ring (unused by the recording). Settings copy 4 is heap: it
+moved 0x40 down once after a rate switch -- check a copy starts with 3840 before writing its height.

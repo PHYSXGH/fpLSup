@@ -7,8 +7,9 @@ logs each word that changes, with the time since the watcher started -- so a rec
 hangs the camera within ~0.15 s (MOV_CUSTOM_RES.md) still leaves its last state in the log.
 Blocks: the movie settings, the recording job, the encoder's job settings (x2), the encoder sizes,
 the scaler (x2), the display table entry 0 -- addresses from the stock record-start dumps -- and the
-frame planner (0xC375E208: its copy of the pool entry the encoder's frames are carved by) and the
-recording job's frame fields (count, bytes).
+frame planner (0xC375E208: its copy of the pool entry the encoder's frames are carved by), the
+recording job's frame fields (count, bytes), and the image path's slot 0 / buffer sizes / one
+image-buffer record that stock takes switch to the recording profile at record start.
 """
 import sys, time
 import putfile as P
@@ -18,7 +19,12 @@ BLOCKS = {'settings': (0xC3074BA8, 12), 'copy1': (0xC31F6ABC, 9), 'copy2': (0xC3
           'encjobB': (0xC38D69B4, 20), 'encsize': (0xC375E1A0, 40), 'scalerA': (0xC3414744, 12),
           'scalerB': (0xC3414B58, 12), 'disp0': (0xC302439C, 16),
           'planner': (0xC375E208, 0x40),   # 4 slots at +0x18 + 0x34 i: {base, the pool entry copied, id}
-          'recframe': (0xC358E998, 8)}     # region, region size, .., frame base, count, frame bytes
+          'recframe': (0xC358E998, 8),     # region, region size, .., frame base, count, frame bytes
+          'path0': (0xC31DD978, 0x6C),     # the image path's slot 0 (0x1B0 B; +0x44/+0x48 read size):
+                                           # recording profile in stock / RES-Custom takes, live view's
+                                           # in the 3:2 takes' dumps (2026-12-04)
+          'recsizes': (0xC31DDAC0, 6),     # buffer sizes there (stock UHD 24p: 0x9F9930, 0x7F8008, 0x5C02B0)
+          'img141': (0xC375E9D0, 12)}      # an image-buffer record (stock: 3840x2160 fmt 3 0x9F9930)
 REC_FLAG = 0xC347ED4C + 0x157
 
 try:                                       # framepatch.py's call log, when it is installed
