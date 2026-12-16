@@ -206,9 +206,11 @@ W48K_LV = [([51], [(0x10, 693), (0x28, 683), (0xE0, 693)], 0),
            ([1586, 1621, 1656, 1691, 1726], [(0x28, 683)], 0)]
 ROWS['w48k'] = dict(
     label='W48K', profile=OG4K_BASE, enum=12,                   # uishare ui/enums.py 'W48K'
-    # aspect 5 (the still-size table's 9520x4080): the two aspect sites return it and the live
-    # view and recording view letterbox (camera 2026-11-11, RAM; 16:9 stretched the 2.81:1 band)
-    stock_value=3, aspect=5, flags=0, video_base=True,
+    # aspect 9: on the fp L the core's ratio shim answers it with the row's active size (4768x1680,
+    # 2.84:1) -- the views frame what W48K records. Was 5 (the still-size table's 21:9, camera
+    # 2026-11-11): the live, recording and tap views were warped to 2.33:1 (the user, 2026-12-16;
+    # RAM test with aspect 9 + 4768:1680: live view right, recording and tap views the same shape)
+    stock_value=3, aspect=9, flags=0, video_base=True,
     donor_timing=(188, 0x049C0244, 0x000E0816),                 # hmax 580 | tail 1180, vmax 2070 | x 14
     # each stock rate at SIGMA's own split of the frame (the solver's gives the same period, but more
     # lines and a shorter tail at 23.98 / 25 / 50 / 59.94): the timing words of modes 188..195

@@ -839,3 +839,14 @@ Core sha256 7e9fecb61ca7659ca22f5e33e4a8bbbb3eae4b90670197d922e9da57ca9cd752; .R
 7b575c72 unchanged; test_fpl_rescustom 40/40 (the frame test: 21:9 and 16:9 rows, a 3:2 row untouched; the
 branch disabled fails it). Note: aspect 5 is 21:9 (2.33:1) while W48K records 2.81:1 -- the recording view
 frames it narrower than it records.
+**W48K's own aspect (2026-12-16).** The user: W48K's views looked warped -- aspect 5 is 21:9 (2.33:1), W48K
+records 4768x1680 (2.84:1). RAM test: W48K's row aspect 9, the ratio shim's 2:1 pair -> {4768, 1680}, the
+take preview 1620x571 / 320x113: live view right, recording and tap views the same shape. **r38**
+(`cards/20261216-rescustom-og4kmov-r6` = r37 with a new core and W48K.RCD): fp L only, the ratio shim answers
+aspect 9 with the live (or playback) row's own {AW, AH} (no other fp L format uses 9; the fp keeps 2:1);
+W48K aspect 9; the CinemaDNG preview rule takes aspect 9's rows from AW/AH (rounded, v3's udiv): W48K
+571 / 113. The live-view windows (W48K_LV) are unchanged. Core sha256
+f5f663b2e013016ae51672d6765b387bfe5ffa98fc23e197ac0a8e3bfb805237, W48K.RCD
+2711a32e3b81a9b75d0982561e39cd8ac19e26fdaa95b80dc4a6946ff773d245, the other .RCDs as r37; fp core 7b575c72
+and the fp .RCDs unchanged; test_fpl_rescustom 41/41 (new: the ratio shim; the preview rule at aspect 9;
+both mutation-checked).

@@ -442,7 +442,9 @@ aspect2_replay:
 
 /* ---- C02DAFA0: ratio pair for a live/picked or recognized 2:1 clip ---------
  * Sigma's getter asserts at enum >= 9. Keep its own path for every stock
- * enum and for an unowned enum 9. The pair lives beside this PIC shim. */
+ * enum and for an unowned enum 9. The pair lives beside this PIC shim.
+ * fp L: enum 9 is the row's own ratio, its active size {AW, AH} (W48K: 4768x1680,
+ * the 2.84:1 it records; camera 2026-12-16 -- aspect 5's 21:9 warped its views). */
 .global ratio
 ratio:
     cmp     r0, #9
@@ -451,7 +453,12 @@ ratio:
     LDA     r1, S
     ldr     r2, [r1, #S_ASPECT]
     cmp     r2, #9
+#ifdef OGC_FPL
+    ldreq   r2, [r1, #S_CUR]            @ fp L: the live row's own ratio
+    beq     4f
+#else
     beq     2f
+#endif
     ldr     r2, [r1, #S_PBROW]
     cmp     r2, #0
     beq     1f
@@ -463,12 +470,32 @@ ratio:
     add     r3, r1, r3
     mov     ip, #ROW_SIZE
     mla     r2, r2, ip, r3
+#ifdef OGC_FPL
+    ldr     r3, [r2, #ROW_ASPECT]
+    cmp     r3, #9
+    bne     1f
+    add     r0, r2, #ROW_AW             @ {AW, AH}: the row's active size is its ratio
+    pop     {r1, r2, r3, ip}
+    bx      lr
+4:  sub     r2, r2, #1                  @ CUR - 1 (CUR is never 0 while S.ASPECT is 9)
+    ldr     r3, [r1, #S_NROWS]
+    cmp     r2, r3
+    bhs     1f
+    ldr     r3, [r1, #S_ROWS]
+    add     r3, r1, r3
+    mov     ip, #ROW_SIZE
+    mla     r2, r2, ip, r3
+    add     r0, r2, #ROW_AW
+    pop     {r1, r2, r3, ip}
+    bx      lr
+#else
     ldr     r2, [r2, #ROW_ASPECT]
     cmp     r2, #9
     bne     1f
 2:  adr     r0, .Lratio_2to1
     pop     {r1, r2, r3, ip}
     bx      lr
+#endif
 1:  pop     {r1, r2, r3, ip}
 3:  PASS    NX_RATIO
 .global ratio_replay

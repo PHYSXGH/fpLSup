@@ -1539,6 +1539,8 @@ u32 ogc_out(u8 *S, u32 obj, u32 idx)
  *   level_idc 51 -> 60 when the live settings' frame has more macroblocks than level 5.1 allows.
  * MH_SHADE (shadobj.py), a = the colour-shading object {w, h, .., +0x14 centre y}: a centre y
  *   outside 0..h (the 3:2 recording's: garbage, the pink band) -> h / 2. */
+static u32 udiv(u32 n, u32 d);          /* v3's shift-subtract divide (below) */
+
 u32 ogc_movh(u8 *S, u32 kind, u32 a, u32 b)
 {
     u32 cur = SW(S, S_CUR);
@@ -1546,15 +1548,21 @@ u32 ogc_movh(u8 *S, u32 kind, u32 a, u32 b)
      * preview copies are 1620x1080 (fmt 0, x4, bank 0) and 320x213 -- the picture stretched to 3:2,
      * which tap-to-focus's view shows as is.  Rows for the row's aspect instead, the ratio the normal
      * recording view frames it with (the firmware's aspect table 0xC0B846E0; 16:9 -> stock's 911 / 180,
-     * W48K's 21:9 -> 694 / 137: camera test 2026-12-16, framepatch.py LV 2, the tap view kept the
-     * recording view's shape) */
+     * aspect 9 = the row's own {AW, AH}: W48K -> 571 / 113; camera 2026-12-16, framepatch.py LV 2, all
+     * three views in W48K's shape) */
     if (kind == MH_FRAME && SW(S, S_FLAG) == 1u && cur && cur <= SW(S, S_NROWS) && a && !(a & 3u) && b
         && W(a + 0x20) == 4u && W(a + 0x2C) == 0u) {
         u32 ph, th;                             /* 1620 x h / w, 320 x h / w of the aspect table's {w, h} */
         switch (W(rowp(S, cur - 1) + ROW_ASPECT)) {
         case 3: ph = 911; th = 180; break;      /* 16:9 (stock's) */
         case 5: ph = 694; th = 137; break;      /* 21:9 (W48K) */
-        case 9: ph = 810; th = 160; break;      /* 2:1 (the core's aspect 9) */
+        case 9: {                               /* the row's own ratio (the ratio shim's {AW, AH}) */
+            u32 aw = W(rowp(S, cur - 1) + ROW_AW), ah = W(rowp(S, cur - 1) + ROW_AH);
+            if (!aw || ah > aw) return 0;
+            ph = udiv(1620u * ah + aw / 2u, aw);  /* W48K 4768x1680: 571 / 113 (camera) */
+            th = udiv(320u * ah + aw / 2u, aw);
+            break;
+        }
         default: return 0;                      /* 3:2: right as it is; taller ones do not fit */
         }
         u32 w = W(a + 4), h = W(a + 8), f = W(a + 0x1C), nh = 0;

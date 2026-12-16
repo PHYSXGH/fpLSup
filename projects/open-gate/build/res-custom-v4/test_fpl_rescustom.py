@@ -301,7 +301,7 @@ class FplBuildTests(unittest.TestCase):
         import rcd
         d = rcd.decode((self.out / 'RESCUS' / 'W48K.RCD').read_bytes(), self.img, None)
         self.assertEqual((d['profile'], d['act'], d['aspect'], d['flags'], d['bit_depths']),
-                         (2061, (4768, 1680), 5, 0, (8, 10, 12)))  # 5: letterboxed (ogc.c)
+                         (2061, (4768, 1680), 9, 0, (8, 10, 12)))  # 9: its own 4768:1680 (ratio shim)
         rec = dict(d['canvas_rec'])
         self.assertEqual((rec[0x00], rec[0x04], rec[0xF4], rec[0xF8], rec[0xFC], rec[0x60]),
                          (4784, 1696, 4784, 1700, 0x40000000, 1023))
@@ -582,14 +582,15 @@ class FplBuildTests(unittest.TestCase):
         self.assertLessEqual(len(d['standby']), 8)
 
     def test_w48k_letterboxed_aspect_is_accepted(self):
-        """W48K declares aspect 5 (letterboxed live view / recording view, camera 2026-11-11, RAM);
-        the fp L core boots with the file and accepts it (5 is outside the fp's 2 / 3 / 9)"""
+        """W48K declares aspect 9: on the fp L the ratio shim answers it with the row's active size
+        (4768:1680), so the live, recording and tap views frame what W48K records (camera 2026-12-16;
+        aspect 5, the 21:9 still-size entry, warped them to 2.33:1); no other fp L format uses 9"""
         import rcd
         d = rcd.decode((self.out / 'RESCUS' / 'W48K.RCD').read_bytes(), self.img, None)
-        self.assertEqual(d['aspect'], 5)
+        self.assertEqual(d['aspect'], 9)
         others = {p.name: rcd.decode(p.read_bytes(), self.img, None)['aspect']
                   for p in (self.out / 'RESCUS').iterdir() if p.name != 'W48K.RCD'}
-        self.assertNotIn(5, others.values(), others)
+        self.assertNotIn(9, others.values(), others)
         # live view (p51) and every focus / half-press view (LV_TWINS) show the recorded band: each
         # stock 16:9 window's height scaled by (1920 / 1071) / (4784 / 1700)
         import fpl_formats as F
@@ -901,9 +902,10 @@ class FplMovShimTests(unittest.TestCase):
         # own (bank 1) and a 3:2 row's stay
         dpv = (1620, 1080, 0, 0, 1620, 1080, 0, 4, 4177920, 1, 0)
         dth = (320, 213, 0, 0, 320, 213, 3, 4, 76800, 1, 0)
-        for asp, ph, th_h in ((5, 694, 137), (3, 911, 180)):
+        for asp, ph, th_h in ((5, 694, 137), (3, 911, 180), (9, 571, 113)):
             q = self.rig(flag=1, mov_on=0)
             q.put(q.S + 0x2000 + q.L.ROW['ASPECT'], asp)
+            q.put(q.S + 0x2000 + q.L.ROW['AW'], 4768, 1680)          # W48K's active size (aspect 9)
             self.assertEqual(self.frame(q, dpv)[1:12], (1620, ph, 0, 0, 1620, ph) + dpv[6:], asp)
             self.assertEqual(self.frame(q, dth)[1:12], (320, th_h, 0, 0, 320, th_h) + dth[6:], asp)
         self.assertEqual(self.frame(q, dpv[:10] + (1,))[1:12], dpv[:10] + (1,))
@@ -938,6 +940,24 @@ class FplMovShimTests(unittest.TestCase):
         r.put(D, *((1620, 911) if idx == 0 else (320, 180)), *range(9))
         got = r.go(r.hook('out', r.STUB), r0=W + 0xC00, r1=idx)
         return got, bool(r.seen)
+
+    def test_ratio_nine_is_the_rows_own(self):
+        """the ratio shim (aspect -> {w, h}): fp L aspect 9 = the live row's active size (W48K 4768x1680,
+        camera 2026-12-16); 9 with no row of ours live, and every stock enum, go down to the firmware"""
+        r = self.rig(flag=1, mov_on=0)
+        row = r.S + 0x2000
+        r.put(row + r.L.ROW['ASPECT'], 9)
+        r.put(row + r.L.ROW['AW'], 4768, 1680)
+        r.put(r.S + self.f['S']['ASPECT'], 9)
+        got = r.go(r.hook('ratio', r.STUB), r0=9)
+        self.assertFalse(r.seen)
+        self.assertEqual(got, row + r.L.ROW['AW'])
+        self.assertEqual(r.w(got, 2), (4768, 1680))
+        for asp, a in ((0, 9), (9, 5), (9, 3)):                      # S.ASPECT, the enum asked
+            r.put(r.S + self.f['S']['ASPECT'], asp)
+            r.go(r.hook('ratio', r.STUB), r0=a)
+            self.assertEqual(len(r.seen), 1, (asp, a))
+            self.assertEqual(r.seen[0][0], a)
 
     def test_out_template_only_in_cinemadng(self):
         """ogc_out: CinemaDNG (FLAG 1) gets the 1080 / 213-row template; live in MOV (FLAG 2) the firmware
