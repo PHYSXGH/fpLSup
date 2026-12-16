@@ -726,3 +726,103 @@ gives UHDC those (fpl_formats.UHD_CROP_STEP): `cards/20261106-rescustom-uhdccrop
 a pink-yellow-white frame of lines and shapes (A001_171 / 172 record fine). Those values are the
 8208x4320 read's, not 6288x2174's. Card r19: dropped; U48K's larger preview 1616x908 / 1608x904
 instead (2.39x below the frame; the user suspected the preview again).
+
+## OG4K in MOV, milestone 1: 29.97 (2026-12-11, static + emulated; card r33, not on the camera yet)
+The camera-proven RAM recipe (MOV_CUSTOM_RES.md "Camera check (2026-12-11)", A001_300) moved into the
+core, fp L only (`#ifdef OGC_FPL` / `if FPL`; the fp core is unchanged, 7b575c72). OG4K.RCD gets
+RFLAG_MOV (FLAGS bit 3) and a required SEC_MOV (type 15, MINCORE 5: an older core refuses the file);
+CinemaDNG OG4K is unchanged (FLAG 1, the same entries, canvas and views).
+- **Going live in MOV:** with the format MOV (FMT_MOV = 1 -- the fp's camera-read value; on the fp L
+  inferred: the same setter / getter code, and all 25 GET_FMT callers only compare with 0; S.RLOG+8 shows
+  the boot value) and a row with SEC_MOV chosen, `transact` goes live with FLAG 2. FLAG consumers: the
+  CinemaDNG ones are `== 1` now (bit-depth menu / class, virtual rates, the virtual profile's canvas,
+  gs, m12, fps); aspect, LV32, ogc_out, the name label and Crop Mode greying stay on at 2. `ogc_restore`
+  accepts MOV for such a row; the format setter hook runs through (phase 1 recomputes the frame-rate class
+  when FLAG moved).
+- **Picker:** `movpick` (bl 0xC043BC98, the MOV table, request in r4) and `movpick_eis` (bl 0xC043BC2C, the
+  EIS table): the live key `OG4K29_97FPS` at crop 1.00 gets `{3, p101, mode 3, key}` (r33; r34: the stock
+  entry instead, below); any other key of ours
+  (another rate, EIS, a crop step) is rewritten to the stock key it stands for (`UHD25FPS`...) and goes to
+  the stock lookup with the MOV words taken out -- a stock UHD take, never a stock entry on 2560 tables.
+  In MOV the frame-rate list allows the MOV entries' rates only (29.97). pick8/10/12 stay the last veneers.
+- **p101:** a standby group on p101 with condition 3 (only at FLAG 2): mov32.py's seven fields.
+- **Live words** (SEC_MOV, claimed EXCL at the entry after checking each is its stock value, written at
+  FLAG 2 / on a pick, put back on leaving, interrupts off): MenuItemMovieRecSize UHD 0xC073F994, the four
+  GOP UHD bit-rate rows (as movsize.py) **and the four ALL-I UHD rows** (added: the same lookup walks them
+  in ALL-I and would assert), with the live settings' {3840, 2160} pairs ([0xC30751F0]) moved to 2560 in the
+  same section. **Not** live: the playback (0xC2F0495C) and output-list (0xC0BF60C4) UHD entries the RAM
+  recipe also set -- the recording's source is 0xC073F990 alone (MOV_CUSTOM_RES.md "The source, narrowed
+  down"), and their own 2560 entries go in at boot instead (below), so stock UHD clips keep playing.
+- **Boot words** (claimed, written at the entry while a MOV row is on, back at release / power-off): the
+  playback table's 640x480 entry -> {3840, 2560, 4, 1, 0}, the output list's 4096x2160 -> 3840x2560.
+- **Hooks** (gated FLAG 2 and the MOV words in; the probes' rules): the five `bl 0xC0436750` + the stm at
+  0xC0437264 (4K fmt-1 x6 bank-1 copy -> 2560 rows, 3840 x 2560 bytes, 5 frames; framepatch's LV rule
+  1620x911 -> 1080 / 320x180 -> 213 kept -- not proven that ogc_out covers those copies, and it is a no-op
+  where it does), `level` (Thumb blx memcpy 0xC071D890: level_idc 51 -> 60 above 36,864 macroblocks),
+  `shade` (blx 0xC011C498 at 0xC02BE0C0: centre y outside 0..h -> h / 2). Hooks 68 of 96 (S.NEXT grew into
+  0x500..0x57F; the MOV state at 0x580..), shims 0x1758 of 0x1800, cave +80 B (556 B for the core).
+- **Fixed on the way:** `stock_mode` scanned 70 of the IMX455's 85 timing rows (mode 3 is row 83).
+- **Tests** (test_fpl_rescustom, FPSUP_CAMERA=fpl): FplMovStaticTests (the section vs the recipe and the
+  image, refusals, the hook sites), FplMovShimTests (each new shim with the real ogc_movh / ogc_pick under
+  unicorn, the stock and gated-off cases), FplMovBootTests (the real Loader v4 and core booted in MOV and
+  CinemaDNG: FLAG 2 / 1 / 0 across format and resolution changes, restore in MOV, the pick, p101 / virtual
+  profile canvases, the rate list, the claims' stock bytes and power-off, a non-stock word keeping the row
+  out of MOV). 18 source mutations, each caught (/tmp mutation script, not kept).
+- **Card r33** (`cards/20261211-rescustom-og4kmov-r1`) = card r32 + core `9fcaa1d5…` (sha256
+  9fcaa1d51479d5cc263874c81174e60d31adae44d124ad006a6b0e799bfa5390) and OG4K.RCD `eb2fc83d…`
+  (eb2fc83da0f900b16fe5c057e36fdf0fcc49510a2ca9a9f90b6129def5254db6); the other four .RCDs, AutoRun,
+  LOADER and the other sups as r32 (`rescustom_build.json` is the build's record).
+- **To check on the camera:** (1) MOV, OG4K, **29.97** GOP: a take is 3840x2560 High@6.0, clean, no band;
+  live view, half-press and recording views 3:2; **tap to focus during the take** keeps 3:2 (ogc_out is live
+  now, it was not in the RAM test); (2) stock UHD and FHD MOV (and OG4K's 23.98 / 24 / 25 / EIS, which
+  should fall back to stock UHD) record and play as stock; (3) CinemaDNG OG4K unchanged; (4) playback of a
+  3840x2560 clip (expected: plays, with the known sticking) and of a stock UHD clip; (5) if OG4K MOV stays
+  16:9 / 2160: read S.RLOG+8 (the format value; 1 is assumed) and S.MOV_WHY. Not covered: ALL-I, HDMI out,
+  choosing OG4K while the rate is not 29.97 (greyed, but the take is then stock UHD until 29.97 is chosen).
+
+**r33 on the camera (2026-12-11), MOV / OG4K / 29.97 / GOP:** before recording the core state was right
+(FLAG 2, CUR OG4K, ASPECT 2, PICKOK 1, **FMTLATCH 1: MOV = 1 confirmed**; the settings and 0xC073F990 at
+2560, the boot playback words in). Pressing record: artifacts, then a freeze (USB shell dead too).
+movwatch: the planner 0xC375E208 took the picked entry (+0x08 / +0x10: the core's own type-3 entry,
+0xC53E4B00-ish, where stock has 0xC0CBE804) but its slot sizes never followed (still live view's 1620x911,
+4 x 4177920), where stock UHD and the RAM recipe also set +0x1C / +0x20 3840 x 2160 / 2560, +0x38 count,
++0x3C bytes. Reading: the firmware derives the pool entry from where the picked entry sits in its own MOV
+table; mov32.py had edited the stock entry in place. Not found statically: no index / pointer-difference
+computation from the table base (0xC043DB7C stores {0xC0CBE804, 17} at the descriptor's +0x30; a scan for
+a `[.., #0x30]` load followed by a subtract and a shift found nothing) -- the consumer is untraced.
+**r34** (`cards/20261211-rescustom-og4kmov-r2` = r33 with the new core / OG4K.RCD): the live key also goes to
+the **stock** lookup as `UHD29_97FPS` (the hit still puts the MOV words in, PICKOK 1, aspect), and the stock
+entry's mode word **0xC0CBE80C 155 -> 3** is a MOV live word (claimed, in while live, back on leaving) --
+mov32.py exactly; p101 stays the standby group. The firmware so gets 0xC0CBE804 itself (tested: the real
+0xC043CF88 returns it for the rewritten key). Other rates / EIS / crop steps as before (words out, mode 155).
+Core sha256 971729095c466892e11b40b88d674868d276ef758c6a80dd62e63375171e918c, OG4K.RCD
+ddcc80c4e23d558edba2d087bf71fb567f64aef6f14d422b5442bf99a6639256; fp core 7b575c72 unchanged; test_fpl_rescustom
+39/39, the new mutations (the core's entry returned, the mode word dropped) caught. Note: while OG4K is live
+in MOV the stock entry is shared -- a stock UHD 29.97 pick then (another row cannot be live at the same
+time) would also get mode 3; leaving puts 155 back.
+
+**r34 on the camera (2026-12-11 / 12-16), MOV / OG4K / 29.97 / GOP:** the record start is right (the planner
+took 0xC0CBE804, the job 5 x 9,830,400 B, the display path 3840x2560; no artifacts, 3:2), but every take
+**hung ~30 s at stop** with a **slow counter**; the clip is complete all the same (A001_302: 540 frames,
+18.0 s, audio in step, 15 MB/s like the recipe's A001_303). Bisected with RAM writes: not the three
+recording hooks (the probes in their place: same hang), not the playback / output list entries (the
+recipe's in-place 2560 on top: same), not the settings' +0x3C class word (2 with OG4K, 3 with UHD; set to 3:
+same) nor the second size pair; the `invalid path` (-5, 0xC0368124) at each record start is in good takes
+too. The core's counters during a take: MOV_HITS ~21/s (the key builder, once per frame, also in live
+view: harmless), MOV_SHD 30/s, and **OUT_HITS ~2.2/s -- ogc_out, 0 in live view**. With the out hook back to
+stock in RAM (fp L site **0xC04380B0**, not the fp's 0xC0437E98; stock `push {r4, r5, lr}`) the take
+stopped at once, the counter ran normally and the view stayed 3:2 (the frame-pool rule and the LV cells
+suffice in MOV). Reading: the record path re-reads the main output descriptor ~2x/s and our template in
+place of its own made it reconfigure each time.
+**r35** (`cards/20261216-rescustom-og4kmov-r3` = r34 with a new core): ogc_out arms on the live row only
+in CinemaDNG (FLAG 1), and as before for a 3:2 playback row. Core sha256
+774e710a2246c6a04f40a8b7ea5d6ff59c1964b3854e164c10bfda5f1d79220e; the .RCDs as r34 (OG4K ddcc80c4);
+fp core 7b575c72 unchanged; test_fpl_rescustom 40/40 (new: test_out_template_only_in_cinemadng, which the
+old condition fails).
+**r35 on the camera (2026-12-16):** takes stop at once, counter normal, view 3:2. Tap-to-focus during a take
+still showed the squashed 16:9 view (MOV_CUSTOM_RES.md: the take's preview copy holds the whole 3:2 frame
+squeezed into 1920x1080). **r36** (`cards/20261216-rescustom-og4kmov-r4` = r35 with a new core): ogc_movh's
+MH_FRAME rule also gives that copy (1920x1080, fmt 0, x4, bank 0; a 3:2 row live in MOV) 1620 columns --
+the RAM test of it kept 3:2 through the tap. Core sha256
+83068beb87847d406d47791cd8e2216fe54bd4f46502870ee11a28fed5653578; .RCDs as r34; fp core 7b575c72 unchanged;
+test_fpl_rescustom 40/40 (the frame test extended; the rule disabled fails it).

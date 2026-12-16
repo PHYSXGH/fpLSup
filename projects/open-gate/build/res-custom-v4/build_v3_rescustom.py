@@ -350,8 +350,8 @@ def build_core(tmp, n_formats=len(FORMATS), virtual=False, v4=False):
         hooks.sort(key=lambda h: h[0] in picks)
     else:
         hooks.sort(key=lambda h: h[0] == _fw(0xC043CCF8))   # the picker last
-    if len(hooks) > 64:
-        raise BuildError('S.NEXT holds 64')
+    if len(hooks) > L.MAX_HOOKS:
+        raise BuildError(f'S.NEXT holds {L.MAX_HOOKS}')
 
     claims = [(h[0], stock(h[0], 4), CHAIN) for h in hooks]
     v4_strings = {_fw(x) for x in V4_STRING_SITES}
@@ -517,6 +517,8 @@ def build_core(tmp, n_formats=len(FORMATS), virtual=False, v4=False):
              'claims': [{'address': f'0x{a:08X}', 'bytes': len(s), 'kind': k} for a, s, k in claims],
              'ui_sites': [f'0x{a:08X}' for a, _ in tinfo['sites'] if not (v4 and a in v4_strings)],
              'shims': {k: v for k, v in syms.items()},
+             # file offsets of the C entry points (tests call them under unicorn)
+             'fn_offs': {n: hdr + o for n, o in text.functions.items() if n.startswith('ogc_')},
              'fns': {n: L.S['FN'] + 4 * i for i, n in enumerate(L.FNS)},
              'S': L.S, 'ROW': L.ROW, 'ENT': L.ENT, 'VM': L.VM, 'VM_BUF': L.VM_BUF}
     facts.update({k: v for k, v in f.items() if k != 'block'})

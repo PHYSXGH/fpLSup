@@ -67,6 +67,41 @@ OG4K_BASE = 2061
 OG48K_RESIZE = 1023                # 1:1 (read 4784 -> raster 4784): stock's unscaled value (p2019, p1002..)
 OG4K_RESIZE = 1269                 # stock p2001 (read 4784x2700 -> raster 3856x2170, crop 1.00)
 
+# OG4K in MOV (projects/fpl-port/MOV_CUSTOM_RES.md "OG4K in MOV: the RES-Custom design", milestone 1:
+# 29.97 only).  The RAM recipe that recorded the clean A001_300 (camera 2026-12-11), as row data:
+#   mov32.py     MOV UHD 29.97's entry {3, p101, mode 155} -> stock mode 3 (the 2x2-binned 4784x3190 read,
+#                29.97 natively); p101 gets the 3190-line read and a 3856x2570 / 3840x2560 picture --
+#                here a standby group on p101 while the row is live in MOV (condition 'mov')
+#   movsrc.py    the movie size's source, MenuItemMovieRecSize's UHD entry 0xC073F990, 2160 -> 2560
+#   movsize.py   the GOP UHD bit-rate rows (the lookup 0xC0388898 asserts on a row of the right width
+#                and another height) and the live settings, together, interrupts off
+# The core writes the live words only while the row is live in MOV and puts the stock words back on
+# leaving.  Not taken from the recipe (decided from the notes): the playback table's UHD entry
+# 0xC2F0495C and the output list's 0xC0BF60C4 stay stock -- their own 2560 entries go in at boot instead
+# (MOV_BOOT, "In-camera playback": stock UHD clips still play; overwriting the UHD entry froze A001_286).
+# Added to the recipe: the four ALL-I UHD rows (0xC0BC1C54..): the same lookup walks them when the
+# settings say ALL-I, and would assert on 3840 x 2160 against 2560 -- ALL-I itself is untested.
+MOV_REC_SIZE = 0xC073F990                     # {3, 3840, 2160}: +4 = the height (the record start's source)
+MOV_GOP_ROWS = (0xC0BC1E28, 0xC0BC1E4C, 0xC0BC1E70, 0xC0BC1E94)    # {w, h, 0, rate, ..}: 29.97 / 25 / 24 / 23.98
+MOV_ALLI_ROWS = (0xC0BC1C54, 0xC0BC1C78, 0xC0BC1C9C, 0xC0BC1CC0)
+MOV_H, MOV_HL = 2160, 2560
+MOV_LIVE = [(MOV_REC_SIZE + 4, MOV_H, MOV_HL)] + [(r + 4, MOV_H, MOV_HL) for r in MOV_GOP_ROWS + MOV_ALLI_ROWS]
+# the stock MOV UHD 29.97 entry's mode, 155 -> 3 (mov32.py, in place): the picker hands the firmware its
+# own entry -- the core's own type-3 entry froze the camera at record start (card r33, 2026-12-11)
+MOV_LIVE += [(0xC0CBE804 + 8, 155, 3)]
+# playback (camera 2026-12-09): the XC_MoviePlay size table's 640x480 entry (0xC2F0495C + 0x3C) ->
+# {3840, 2560, 4, 1, 0} (4 frames: 6 + 4 = the player's 10), the output list's 4096x2160 -> 3840x2560
+MOV_PLAY = 0xC2F0495C + 0x3C
+MOV_BOOT = [(MOV_PLAY + 4 * i, st, v) for i, (st, v) in enumerate(((640, 3840), (480, 2560), (3, 4), (1, 1), (0, 0)))] \
+    + [(0xC0BF60BC, 4096, 3840), (0xC0BF60C0, 2160, 2560)]
+MOV_ENTRY_STOCK = (0xC0CBE804, 3, 101, 155, b'UHD29_97FPS')      # the stock MOV UHD 29.97 entry (mode -> 3 live)
+MOV_P101 = [(0x0C, 3856), (0x10, 2570), (0x20, 3840), (0x28, 2560), (0xD8, 3856), (0xE0, 2570), (0xF8, 3190)]
+MOV_P101_STOCK = {0x0C: 3856, 0x10: 2170, 0x20: 3840, 0x28: 2160, 0xD8: 3856, 0xE0: 2170, 0xF8: 2700}
+OG4K_MOV = {'entries': [(2997, 101, 3)],      # 29.97: p101 (binned 4784, resize 1269) on stock mode 3
+            'size': (3840, MOV_H, MOV_HL),    # the settings' / frame pool's {w, h} -> h_live
+            'frames': 5,                      # 5 encoder frames (6 x 9830400 overran region 8, A001_275)
+            'live': MOV_LIVE, 'boot': MOV_BOOT}
+
 ROWS = {
     # r1 (2026-11-04, base p1003, profile pool 34.., 8/10/12-bit) crashed at record start -- every
     # format did until cb0b6b24 (the IMX455-only mode searches).  Now on OG4K's working pattern (r7):
@@ -119,7 +154,9 @@ ROWS = {
     # fixed in cb0b6b24), not the content.  Card r6 retries it with that core, beside UHDX.
     'og4k': dict(
         label='OG4K', profile=OG4K_BASE, enum=8,                # uishare ui/enums.py 'OG4K' (Jose's value)
-        stock_value=3, aspect=2, flags=L.RFLAG_CLAMP, video_base=True,
+        # RFLAG_MOV (2026-12-11): MOV-capable at 29.97 (OG4K_MOV; CinemaDNG unchanged)
+        stock_value=3, aspect=2, flags=L.RFLAG_CLAMP | L.RFLAG_MOV, video_base=True,
+        mov=OG4K_MOV,
         rec=list(OG4K_RASTER), act=list(OG4K_ACT), prev_h=0,
         modes=[(DONOR, MAXRATE, DONOR_TIMING[0] & 0xFFFF, 0, DONOR_TIMING[1] >> 16)],
         canvas_rec=[(0x00, OG4K_RASTER[0]), (0x04, OG4K_RASTER[1]),
@@ -138,7 +175,8 @@ ROWS = {
                    (0xF4, OG4K_RASTER[0]), (0xF8, OG4K_RASTER[1]),
                    (0x60, 1024), (0xD0, 1024), (0x64, 1024), (0xD4, 1024)],
         rate_canvas=[],
-        standby=LV32,
+        # LV32 (CinemaDNG and MOV), then p101's 3:2 picture only while live in MOV (mov32.py CANVAS)
+        standby=LV32 + [([101], MOV_P101, L.SBY_COND['mov'])],
         row_text='OG4K %dx%d' % OG4K_ACT, summary='OG4K',
         # 10/12-bit: one virtual profile id (the 8-bit CinemaDNG block) for all three; the depth goes
         # by the picker's table (pick8/10/12) into canvas +0x80/+0x84, as stock p2061/p2391/p2721
@@ -299,6 +337,21 @@ def check(image, target):
     flagged = any(lo <= pid <= hi for lo, hi in L.PROFILE_CLASSES)
     if flagged != bool(row.get('video_base')):
         raise ValueError(f'{target}: p{pid} classifier flag {flagged}, expected {bool(row.get("video_base"))}')
+    mov = row.get('mov')
+    if mov:
+        a, typ, spid, smode, skey = MOV_ENTRY_STOCK
+        e = w(a, 4)
+        o = e[3] - 0xC0000000
+        if e[:3] != (typ, spid, smode) or image[o:image.index(b'\0', o)] != skey:
+            raise ValueError(f'{target}: the stock MOV UHD 29.97 entry is not {MOV_ENTRY_STOCK}')
+        for rank, epid, mode in mov['entries']:
+            if mode not in rows or w(0xC0BF6820 + 4 * epid)[0] == 0xFFFFFFFF:
+                raise ValueError(f'{target}: MOV entry {rank}: p{epid} / mode {mode}')
+        for x, st, _ in list(mov['live']) + list(mov['boot']):
+            if w(x)[0] != st:
+                raise ValueError(f'{target}: 0x{x:08X} is not {st}')
+        if w(MOV_REC_SIZE - 4, 3) != (3, 3840, 2160) or any(w(r, 2) != (3840, 2160) for r in MOV_GOP_ROWS + MOV_ALLI_ROWS):
+            raise ValueError(f'{target}: the size source or a UHD bit-rate row is not stock')
 
 
 # ---- the live-view resolution label (camera 2026-11-05; RESCUSTOM_PORT.md "live-view label") ----

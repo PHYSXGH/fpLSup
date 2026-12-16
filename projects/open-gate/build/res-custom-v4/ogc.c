@@ -127,6 +127,12 @@ struct ogc_tab {
 #define BD12 0u
 #define BD10 3u
 #define BD8 4u
+#ifdef OGC_FPL
+/* OG4K in MOV (projects/fpl-port/MOV_CUSTOM_RES.md): fp L addresses, in decimal (not mapped) */
+#define MOV_SETTINGS 3272036848u    /* 0xC30751F0 = 0xC3075194 + 0x5C: -> the live movie settings {w, h, ..,
+                                       +0x1C w, +0x20 h} (0xC0021B20 / B60; movsize.py)               */
+#define LEVEL51_MAXFS 36864u        /* H.264 level 5.1's macroblocks a frame (levelpatch.py)           */
+#endif
 
 /* og3krestore's result codes (RLOG +0x0C) and LV reload codes (+0x14) */
 enum { R_RESTORED = 1, R_NOPREF = 2, R_FORMAT = 3, R_MOVREC = 4, R_XMPFILE = 5, R_MOVWRITE = 6,
@@ -178,7 +184,12 @@ static u32 bit_flag(u32 bd) { return bd == BD8 ? 1u : bd == BD10 ? 2u : bd == BD
 static u32 bit_mask(u8 *S)
 {
     u32 cur = SW(S, S_CUR);
+#ifdef OGC_FPL
+    /* the CinemaDNG quality menu and normaliser: not while live in MOV (FLAG 2) */
+    return SW(S, S_FLAG) == 1u && cur ? W(rowp(S, cur - 1) + ROW_BITMASK) : 0;
+#else
     return SW(S, S_FLAG) && cur ? W(rowp(S, cur - 1) + ROW_BITMASK) : 0;
+#endif
 }
 
 static void bit_follow(u8 *S)
@@ -257,6 +268,80 @@ static void publish_aspect(u8 *S)
     SW(S, S_ASPECT) = a;
 }
 
+#ifdef OGC_FPL
+/* ---- OG4K in MOV: the live words (fp L) ---------------------------------------------- *
+ * A MOV row's SEC_MOV lists {addr, stock, live} words of the firmware's tables (the movie size's
+ * source 0xC073F990, the bit-rate rows): the live ones are in while the row is live in MOV (S.MOV_ON
+ * = row + 1), the stock ones otherwise -- vrate_follow's pattern; the words are claimed EXCL at the
+ * entry, so the loader also puts them back at release and power-off.  With them, the live movie
+ * settings' height: the bit-rate lookup 0xC0388898 asserts on a row of the settings' width and
+ * another height, so rows and settings change together, interrupts off (movsize.py's routine).
+ * The settings are the firmware's (heap): only a {w, from} pair is moved to {w, to}. */
+static u32 mov_sec(u8 *S, u32 r1)               /* row + 1 -> its SEC_MOV, 0 = none */
+{
+    return r1 && r1 <= SW(S, S_NROWS) ? W(rowp(S, r1 - 1) + ROW_MOV) : 0;
+}
+
+static void mov_settings(u32 m, u32 from, u32 to)
+{
+    u32 p = W(MOV_SETTINGS), w = W(m + MOVSEC_W);
+    if (p < 0xC3000000u || p > 3288334080u || (p & 3u)) return;
+    if (W(p) == w && W(p + 4) == from) W(p + 4) = to;
+    if (W(p + 0x1C) == w && W(p + 0x20) == from) W(p + 0x20) = to;   /* the second pair, when it is the size */
+}
+
+static void mov_apply(u8 *S, u32 want)
+{
+    u32 s = irq_off(), have = SW(S, S_MOV_ON);
+    if (have != want) {
+        u32 m = mov_sec(S, have);
+        if (m) {                                /* the stock words back */
+            u32 t = m + MOVSEC_ENTS + 12u * W(m + MOVSEC_NENT);
+            for (u32 i = 0; i < W(m + MOVSEC_NLIVE); i++, t += 12) W(W(t)) = W(t + 4);
+            mov_settings(m, W(m + MOVSEC_HL), W(m + MOVSEC_H));
+        }
+        m = mov_sec(S, want);
+        if (m) {                                /* the live ones in */
+            u32 t = m + MOVSEC_ENTS + 12u * W(m + MOVSEC_NENT);
+            for (u32 i = 0; i < W(m + MOVSEC_NLIVE); i++, t += 12) W(W(t)) = W(t + 8);
+            mov_settings(m, W(m + MOVSEC_H), W(m + MOVSEC_HL));
+        }
+        SW(S, S_MOV_ON) = m ? want : 0;
+        SW(S, S_MOV_APPLIES)++;
+        dmb();
+    }
+    irq_restore(s);
+}
+
+/* fp L: FLAG is 1 (CinemaDNG) or 2 (MOV, a row with SEC_MOV).  Changing between them takes FLAG
+ * down first; the MOV words follow CUR before FLAG goes up, and go back after it went down. */
+static void transact(u8 *S, int r, u32 flag)
+{
+    u32 s = irq_off();
+    if (r < 0) {
+        if (SW(S, S_CUR) || SW(S, S_FLAG)) {
+            SW(S, S_FLAG) = 0;
+            dmb();
+            mov_apply(S, 0);
+            SW(S, S_CUR) = 0;
+            publish_aspect(S);
+            dmb();
+        }
+    } else {
+        if (SW(S, S_FLAG) && SW(S, S_FLAG) != flag) {
+            SW(S, S_FLAG) = 0;
+            dmb();
+        }
+        SW(S, S_CUR) = (u32)r + 1u;
+        dmb();
+        mov_apply(S, flag == 2u ? (u32)r + 1u : 0);
+        SW(S, S_FLAG) = flag;
+        publish_aspect(S);
+        dmb();
+    }
+    irq_restore(s);
+}
+#else
 /* og3ksel/og3kfmt's transaction, for one core: leaving takes the flag down
  * first; entering prepares everything and publishes FLAG last.  Nothing in the
  * firmware's tables changes any more (virtual profile and mode), so this is all
@@ -281,6 +366,7 @@ static void transact(u8 *S, int r)
     }
     irq_restore(s);
 }
+#endif
 
 /* Live = the chosen row is on, the setting is its stock value, CinemaDNG (§12.2). */
 /* ---- the virtual frame rates (K = 4, core-defined) --------------------------------- *
@@ -349,7 +435,11 @@ static void rate_pairs_build(u8 *S)
 static int vr_offered(u8 *S, u32 rank)
 {
     u32 cur = SW(S, S_CUR);
+#ifdef OGC_FPL
+    if (SW(S, S_FLAG) != 1u || !cur || !rank) return 0;     /* no virtual rates in MOV */
+#else
     if (!SW(S, S_FLAG) || !cur || !rank) return 0;
+#endif
     for (u32 i = 0; i < SW(S, S_NENT); i++) {
         u32 e = entp(S, i);
         if (W(e + ENT_ROW) == cur - 1 && W(e + ENT_VRATE) == rank) return 1;
@@ -396,10 +486,22 @@ static u32 key_rate_row(u32 key, u32 lab)
 /* Stock row j (0..8) selectable for the live format: it has a plain entry for that
  * rate (Crop Mode keys: build-checked to carry the same rates, rcd.py).  Nothing of
  * ours live: the firmware's own. */
+#ifdef OGC_FPL
+static u32 c_rank(u32 c);
+#endif
 static int rate_row_ok(u8 *S, u32 j)
 {
     u32 cur = SW(S, S_CUR);
     if (!SW(S, S_FLAG) || !cur) return 1;
+#ifdef OGC_FPL
+    if (SW(S, S_FLAG) == 2u) {                  /* MOV: the rates of the row's MOV entries, nothing else */
+        for (u32 i = 0; i < SW(S, S_MOVN); i++) {
+            u32 e = (u32)(uintptr_t)S + SW(S, S_MOVENT) + MOVE_SIZE * i;
+            if (W(e + MOVE_ROW) == cur - 1 && W(e + MOVE_RANK) == c_rank(j)) return 1;
+        }
+        return 0;
+    }
+#endif
     u32 lab = rowp(S, cur - 1) + ROW_LABEL;
     for (u32 i = 0; i < SW(S, S_NENT); i++) {
         u32 e = entp(S, i);
@@ -653,7 +755,17 @@ static void refresh(u8 *S)
         sel_set(S, 0);                       /* the setting moved away from the format */
         r = -1;
     }
+#ifdef OGC_FPL
+    /* CinemaDNG: FLAG 1; MOV, a row that may go live there (its SEC_MOV taken at the entry): FLAG 2 */
+    u32 flag = 0;
+    if (r >= 0) {
+        if (SW(S, S_FMTLATCH) == 0) flag = 1;
+        else if (SW(S, S_FMTLATCH) == FMT_MOV && W(rowp(S, (u32)r) + ROW_MOV)) flag = 2;
+    }
+    transact(S, flag ? r : -1, flag);
+#else
     transact(S, (r >= 0 && SW(S, S_FMTLATCH) == 0) ? r : -1);
+#endif
     vrate_follow(S);
     bit_follow(S);
 }
@@ -695,6 +807,30 @@ u32 ogc_sel(u8 *S, u32 v, u32 phase)
 }
 
 /* ---- C005BE58: the recording-format setter (MOV guard, og3kfmt) ------------ */
+#ifdef OGC_FPL
+/* phase 0: before the firmware's setter; 1: after it.  CinemaDNG <-> MOV with a MOV row chosen moves
+ * FLAG (1 <-> 2) and so the rates the row allows: the frame-rate list class is recomputed after the
+ * setter, as ogc_sel does when the row changes without the camera's value. */
+u32 ogc_fmt(u8 *S, u32 fmt, u32 phase)
+{
+    if (phase) {
+        u32 owed = SW(S, S_FMTOWED);
+        SW(S, S_FMTOWED) = 0;
+        if (owed && !(SW(S, S_VRC) && W(SW(S, S_VRC) + 8u))) {
+            u32 list[3] = {EXCL_FRAMERATE, EXCL_BITDEPTH, 0xFFFFFFFFu};
+            ((fw2)EXCL_RECOMPUTE)(((fw0)EXCL_MGR)(), (u32)(uintptr_t)list);
+            SW(S, S_EXCL_RECOMPUTES)++;
+        }
+        return 0;
+    }
+    u32 was = SW(S, S_FLAG);
+    SW(S, S_FMTLATCH) = fmt;
+    dmb();
+    refresh(S);
+    SW(S, S_FMTOWED) = SW(S, S_FLAG) != was;
+    return 0;
+}
+#else
 u32 ogc_fmt(u8 *S, u32 fmt)
 {
     SW(S, S_FMTLATCH) = fmt;
@@ -702,6 +838,7 @@ u32 ogc_fmt(u8 *S, u32 fmt)
     refresh(S);
     return 0;
 }
+#endif
 
 /* ---- FUN_c057a6a0 / FUN_c05824d0: the menu committed a resolution row --------- *
  * [var+8] = the row.  Runs before the firmware converts it (through our pairs) and
@@ -977,6 +1114,56 @@ static int key_eq_crop(u32 ek, u32 key, u32 n)
     return n + 4 < 16 ? B8(ek + n + 4) == 0 : 1;
 }
 
+/* key = the row's label + a suffix -> the stock token (UHD / FHD) + the suffix: the stock key the
+ * row's key stands for (the name hook gave the label in place of the stock token) */
+static void key_to_stock(u32 key, u32 lab, u32 stock)
+{
+    u32 l = 0, n = 0;
+    while (l < 8 && B8(lab + l)) l++;
+    while (l + n < 15 && B8(key + l + n)) n++;
+    if (n > 12u) n = 12u;
+    if (l >= 3u) for (u32 i = 0; i < n; i++) B8(key + 3 + i) = B8(key + l + i);
+    else for (u32 i = n; i-- > 0;) B8(key + 3 + i) = B8(key + l + i);
+    for (u32 i = 3 + n; i < 16; i++) B8(key + i) = 0;
+    B8(key) = stock == 2u ? 'F' : 'U';
+    B8(key + 1) = 'H';
+    B8(key + 2) = 'D';
+}
+
+/* ---- the MOV key builder 0xC043BB78's lookups (MOV table +0x30, EIS +0x38): table 4 -------- *
+ * Live in MOV (FLAG 2): the row's key at crop step 1.00 puts the MOV words in -- among them the stock
+ * entry's mode word (mov32.py: 0xC0CBE804 {3, p101, 155 -> 3}) -- and goes to the stock lookup as the
+ * stock key, so the firmware gets its own entry: one outside its table froze the camera at record
+ * start (card r33, 2026-12-11: the planner's slot sizes never followed).  Any other key of ours
+ * (another rate, EIS, a crop step) goes back to stock whole: the MOV words out, the stock key.
+ * Always 0: the shim runs the stock lookup with the (rewritten) key. */
+static u32 mov_pick(u8 *S, u32 key, u32 req)
+{
+    u32 cur = SW(S, S_CUR);
+    if (SW(S, S_FLAG) != 2u || !cur || cur > SW(S, S_NROWS)) return 0;
+    u32 row = rowp(S, cur - 1);
+    if (!key_has_label(key, row + ROW_LABEL)) return 0;
+    u32 klen = 0;
+    while (klen < 16 && B8(key + klen)) klen++;
+    if (W(req + 0x48) <= 100u)                  /* 100 (or unset): crop step 1.00 (0xC043CCF8) */
+        for (u32 i = 0; i < SW(S, S_MOVN); i++) {
+            u32 e = (u32)(uintptr_t)S + SW(S, S_MOVENT) + MOVE_SIZE * i;
+            if (W(e + MOVE_ROW) != cur - 1 || !key_eq(e + MOVE_KEY, key, klen)) continue;
+            mov_apply(S, cur);
+            SW(S, S_PICKOK) = 1;
+            SW(S, S_MOV_HITS)++;
+            publish_aspect(S);
+            key_to_stock(key, row + ROW_LABEL, W(row + ROW_STOCK));
+            return 0;
+        }
+    mov_apply(S, 0);
+    SW(S, S_PICKOK) = 0;
+    publish_aspect(S);
+    key_to_stock(key, row + ROW_LABEL, W(row + ROW_STOCK));
+    SW(S, S_MOV_MISS)++;
+    return 0;
+}
+
 /* crop100: the request's crop factor x 100 (100 = off), read by the shim */
 u32 ogc_pick(u8 *S, u32 table, u32 key, u32 req)
 #else
@@ -984,6 +1171,9 @@ u32 ogc_pick(u8 *S, u32 table, u32 key)
 #endif
 {
     u32 bd;
+#ifdef OGC_FPL
+    if (table == 4u) return mov_pick(S, key, req);         /* the MOV lookups (movpick, movpick_eis) */
+#endif
     if (table == TAB3) bd = BD12;
     else if (table == TAB2) bd = BD10;
     else if (table == TAB1) bd = BD8;
@@ -1094,9 +1284,16 @@ u32 ogc_gate(u8 *S, u32 kind, u32 v)
     u32 cur = SW(S, S_CUR);
     if (!SW(S, S_FLAG) || !cur) return kind == G_CROPST ? 0 : v;
     u32 row = rowp(S, cur - 1), fl = W(row + ROW_RFLAGS), mx = W(row + ROW_MAXRATE);
+#ifdef OGC_FPL
+    /* the CinemaDNG quality class: stock in MOV; the rates: in MOV only the MOV entries' (rate_row_ok) */
+    if (kind == G_BITCLASS && W(row + ROW_BITMASK) && SW(S, S_FLAG) == 1u) return 0;
+    if ((kind == G_FRMAX || kind == G_FRCLASS) &&
+        (ogc_virtual_active(S, cur - 1) || W(row + ROW_BITMASK) || SW(S, S_FLAG) == 2u)) {
+#else
     if (kind == G_BITCLASS && W(row + ROW_BITMASK)) return 0;
     if ((kind == G_FRMAX || kind == G_FRCLASS) &&
         (ogc_virtual_active(S, cur - 1) || W(row + ROW_BITMASK))) {
+#endif
         u32 en = virtual_rate_max(S);
         if (en != 0xFFFFFFFFu) {
             if (kind == G_FRMAX) return en;
@@ -1174,7 +1371,12 @@ static u32 apply_standby(u8 *S, u32 row, u32 canvas, u32 pid)
     for (u32 i = 0; W(row + ROW_SBY) && i < W(row + ROW_NSBY); i++) {
         u32 np = W(g) & 0xFFFFu, cond = W(g) >> 16, nq = W(g + 4), pairs = g + 8 + 4 * np, mine = 0;
         for (u32 k = 0; k < np; k++) if (W(g + 8 + 4 * k) == pid) mine = 1;
+#ifdef OGC_FPL
+        /* 3: only while live in MOV (MOV's stock profiles: p101's 3:2 picture) */
+        if (mine && cond) mine = cond == 3u ? SW(S, S_FLAG) == 2u : (cond == 2) == (crop_now() != 0);
+#else
         if (mine && cond) mine = (cond == 2) == (crop_now() != 0);
+#endif
         if (mine) {
             for (u32 k = 0; k < nq; k++) W(canvas + W(pairs + 8 * k)) = W(pairs + 8 * k + 4);
             hit = 1;
@@ -1227,7 +1429,12 @@ u32 ogc_canvas(u8 *S, u32 canvas, u32 pid)
     if (v) {
         /* our virtual profile: declared here, whole, on its base row's gather --
          * the row's lists, then the entry's own (the virtual table) */
+#ifdef OGC_FPL
+        /* not in MOV: its entries name stock profiles (+0x80/+0x84 / +0x30 are CinemaDNG's) */
+        if (!live || W(v + VAR_ROW) != cur - 1 || SW(S, S_FLAG) != 1u) return 0;
+#else
         if (!live || W(v + VAR_ROW) != cur - 1) return 0;
+#endif
 #ifdef OGC_CAP_BACK
         /* diagnostic: {hits, pid, record}, the record as the firmware filled it, then ours */
         u8 *cap = S - OGC_CAP_BACK;
@@ -1293,7 +1500,15 @@ u32 ogc_name(u8 *S, u32 out, u32 sizes, u32 caller)
 u32 ogc_out(u8 *S, u32 obj, u32 idx)
 {
     u32 cur = SW(S, S_CUR), pb = SW(S, S_PBROW), armed = 0;
+#ifdef OGC_FPL
+    /* not live in MOV (FLAG 2): there the record path re-reads this descriptor ~2x/s, and our copy
+     * in place of its own stalled the UI -- slow counter, ~30 s hang at stop (card r34, 2026-12-16;
+     * with this hook off the take stopped at once and the view stayed 3:2, from the frame-pool
+     * rule and the LV cells) */
+    if (SW(S, S_FLAG) == 1u && SW(S, S_PICKOK) && cur && W(rowp(S, cur - 1) + ROW_ASPECT) == 2) armed = 1;
+#else
     if (SW(S, S_FLAG) && SW(S, S_PICKOK) && cur && W(rowp(S, cur - 1) + ROW_ASPECT) == 2) armed = 1;
+#endif
     if (pb && W(rowp(S, pb - 1) + ROW_ASPECT) == 2) armed = 1;
     if (!armed) return 0;
     u32 tpl, ow, oh, nh;
@@ -1312,6 +1527,76 @@ u32 ogc_out(u8 *S, u32 obj, u32 idx)
     SW(S, S_OUT_HITS)++;
     return tpl + 4;
 }
+
+#ifdef OGC_FPL
+/* ---- the MOV recording hooks (fp L): the RAM probes' rules, while the MOV words are in -------- *
+ * (FLAG 2 and S.MOV_ON = CUR: a row with SEC_MOV, live in MOV, its key picked).
+ * MH_FRAME (framepatch.py), a = 0xC0436750's out / 0xC0437200's slot (+4.. a pool entry {w, h, x, y,
+ *   w, h, fmt, count, bytes, 1, bank}), b = the entry copied: the 4K entry the recording takes
+ *   ({w, h} of the section, fmt 1, 6 frames, bank 1) -> the live height, w x h bytes, the section's
+ *   frame count; a 3:2 row: live view's 1620x911 / 320x180 outputs -> 1080 / 213 rows.
+ * MH_LEVEL (levelpatch.py), a = the avcC writer's copy {length, SPS 0x67 profile compat level ..}:
+ *   level_idc 51 -> 60 when the live settings' frame has more macroblocks than level 5.1 allows.
+ * MH_SHADE (shadobj.py), a = the colour-shading object {w, h, .., +0x14 centre y}: a centre y
+ *   outside 0..h (the 3:2 recording's: garbage, the pink band) -> h / 2. */
+u32 ogc_movh(u8 *S, u32 kind, u32 a, u32 b)
+{
+    u32 cur = SW(S, S_CUR);
+    if (SW(S, S_FLAG) != 2u || !cur || SW(S, S_MOV_ON) != cur || !a || (a & 3u)) return 0;
+    u32 m = mov_sec(S, cur);
+    if (!m) return 0;
+    if (kind == MH_FRAME) {
+        if (!b) return 0;
+        u32 w = W(a + 4), h = W(a + 8);
+        if (w == W(m + MOVSEC_W) && h == W(m + MOVSEC_H) && W(a + 0x1C) == 1u && W(a + 0x20) == 6u
+            && W(a + 0x2C) == 1u) {
+            u32 hl = W(m + MOVSEC_HL);
+            W(a + 8) = hl;
+            W(a + 0x18) = hl;
+            W(a + 0x24) = w * hl;
+            W(a + 0x20) = W(m + MOVSEC_COUNT);
+            SW(S, S_MOV_FRM)++;
+            return 1;
+        }
+        if (W(rowp(S, cur - 1) + ROW_ASPECT) == 2u && ((w == 1620u && h == 911u) || (w == 320u && h == 180u))) {
+            u32 nh = w == 1620u ? 1080u : 213u;
+            W(a + 8) = nh;
+            W(a + 0x18) = nh;
+            SW(S, S_MOV_LV)++;
+            return 2;
+        }
+        /* a 3:2 row: the take's preview copy 1920x1080 (fmt 0, x4, bank 0) holds the whole 3:2 frame
+         * squeezed; the normal recording view stretches it back, tap-to-focus's view shows it as is
+         * (16:9, squashed).  1620 columns: a true 3:2 picture, as live view's (2026-12-16 camera test,
+         * framepatch.py's rule: the view stayed 3:2 through the tap) */
+        if (W(rowp(S, cur - 1) + ROW_ASPECT) == 2u && w == 1920u && h == 1080u && W(a + 0x1C) == 0u
+            && W(a + 0x20) == 4u && W(a + 0x2C) == 0u) {
+            W(a + 4) = 1620u;
+            W(a + 0x14) = 1620u;
+            SW(S, S_MOV_LV)++;
+            return 2;
+        }
+        return 0;
+    }
+    if (kind == MH_LEVEL) {
+        if (B8(a + 4) != 0x67u || B8(a + 7) != 51u) return 0;
+        u32 p = W(MOV_SETTINGS);
+        if (p < 0xC3000000u || p > 3288334080u || (p & 3u)) return 0;
+        if (((W(p) + 15u) >> 4) * ((W(p + 4) + 15u) >> 4) <= LEVEL51_MAXFS) return 0;
+        B8(a + 7) = 60u;
+        SW(S, S_MOV_LVL)++;
+        return 1;
+    }
+    if (kind == MH_SHADE) {
+        int y = (int)W(a + 0x14), h = (int)W(a + 4);
+        if (y >= 0 && y <= h) return 0;
+        W(a + 0x14) = (u32)h >> 1;
+        SW(S, S_MOV_SHD)++;
+        return 1;
+    }
+    return 0;
+}
+#endif
 
 /* ---- the magnifier's table (descriptor +0x128) -------------------------------- */
 /* FUN_c031ac38(dst, _, mode): copies the mode's 0x5C row into dst. */
@@ -1411,7 +1696,11 @@ static void ogc_restore(u8 *S)
     if (r >= 0 && ogc_virtual_unready(S, (u32)r)) r = -1;
     if (r < 0) code = R_NOPREF;
     else if (val != W(rowp(S, (u32)r) + ROW_STOCK)) code = R_VALUE;
+#ifdef OGC_FPL
+    else if (fmt != 0 && !(fmt == FMT_MOV && W(rowp(S, (u32)r) + ROW_MOV))) code = R_FORMAT;   /* MOV row */
+#else
     else if (fmt != 0) code = R_FORMAT;
+#endif
     else if ((code = (u32)busy()) == 0) {
         SW(S, S_SEL) = (u32)r + 1;         /* the record already says it: not dirty */
         pairs_build(S);
@@ -1425,7 +1714,11 @@ static void ogc_restore(u8 *S)
         }
         u32 flag = SW(S, S_FLAG);
         SW(S, S_RLOG + 0x10) = flag;
+#ifdef OGC_FPL
+        SW(S, S_RLOG + 0x14) = flag ? lv_reload(S) : L_NOFLAG;            /* 1 or 2 (MOV) */
+#else
         SW(S, S_RLOG + 0x14) = flag == 1 ? lv_reload(S) : L_NOFLAG;
+#endif
         code = R_RESTORED;
     }
     SW(S, S_RLOG + 0xC) = code;
@@ -1541,7 +1834,13 @@ static u32 text_ok(u32 a, u32 size, u32 label)
 
 static int stock_mode(u32 id)
 {
+#ifdef OGC_FPL
+    /* the IMX455's 85 timing rows (build_v3_rescustom.N_MODES): mode 3, the MOV entries' 29.97 3:2
+     * read, is row 83 -- the fp's 70 left it out */
+    for (u32 i = 0; i < 85; i++) if (W(TT + 0x20 * i) == id) return 1;
+#else
     for (u32 i = 0; i < 70; i++) if (W(TT + 0x20 * i) == id) return 1;
+#endif
     return 0;
 }
 
@@ -1805,7 +2104,7 @@ static u32 rcd_check(u8 *S, u32 f, u32 n)
             && typ != SEC_RATECANVAS && typ != SEC_BINFILT && typ != SEC_CAPTURE_TIMING
             && typ != SEC_BITDEPTH
 #ifdef OGC_FPL
-            && typ != SEC_CROP
+            && typ != SEC_CROP && typ != SEC_MOV
 #endif
             ) {
             if (fl & 1u) return WHY_UNKNOWN;
@@ -1817,6 +2116,7 @@ static u32 rcd_check(u8 *S, u32 f, u32 n)
 #ifdef OGC_FPL
         if (typ == SEC_CROP && (fl != 1u || ln != 4u || W(f + off) < 100u || W(f + off) > 1000u))
             return WHY_FIELD;
+        if (typ == SEC_MOV && fl != 1u) return WHY_MOV;
 #endif
         seen |= 1u << typ;
     }
@@ -1880,7 +2180,11 @@ static u32 rcd_check(u8 *S, u32 f, u32 n)
         for (u32 g = 0; g < ng; g++) {
             if (at + 8 > end) return WHY_STANDBY;
             u32 np = W(at) & 0xFFFFu, nq = W(at + 4);
+#ifdef OGC_FPL
+            if ((W(at) >> 16) > SBY_COND_MAX || !np || np > OGC_MAX_SBY_PIDS || !nq || nq > OGC_MAX_SBY_PAIRS
+#else
             if ((W(at) >> 16) > 2 || !np || np > OGC_MAX_SBY_PIDS || !nq || nq > OGC_MAX_SBY_PAIRS
+#endif
                 || at + 8 + 4 * np + 8 * nq > end)
                 return WHY_STANDBY;
             if (!pairs_ok(at + 8 + 4 * np, nq)) return WHY_STANDBY;
@@ -1892,6 +2196,33 @@ static u32 rcd_check(u8 *S, u32 f, u32 n)
         }
         if (at != end) return WHY_STANDBY;
     }
+#ifdef OGC_FPL
+    {   /* SEC_MOV (rcd.mov_decode): with RFLAG_MOV and MINCORE 5, both or neither */
+        u32 m = sec(f, SEC_MOV, &ln);
+        if (!m != !(W(f + RH_FLAGS) & RFLAG_MOV) || (m && W(f + RH_MINCORE) < 5u)) return WHY_MOV;
+        if (m) {
+            if (ln < MOVSEC_ENTS) return WHY_MOV;
+            u32 ne = W(m + MOVSEC_NENT), nl = W(m + MOVSEC_NLIVE), nb = W(m + MOVSEC_NBOOT);
+            if (!ne || ne > MOV_MAX_ENT || nl > MOV_MAX_LIVE || nb > MOV_MAX_BOOT || W(m + 0x1C)
+                || ln != MOVSEC_ENTS + 12u * (ne + nl + nb)) return WHY_MOV;
+            if (!W(m + MOVSEC_W) || W(m + MOVSEC_W) > 0x2000u || !W(m + MOVSEC_H) || W(m + MOVSEC_H) > 0x2000u
+                || !W(m + MOVSEC_HL) || W(m + MOVSEC_HL) > 0x2000u || !W(m + MOVSEC_COUNT) || W(m + MOVSEC_COUNT) > 6u)
+                return WHY_MOV;
+            u32 e = m + MOVSEC_ENTS, t = e + 12u * ne;
+            for (u32 i = 0; i < ne; i++) {
+                u32 x = e + 12 * i, c = 0;
+                while (c < 9 && c_rank(c) != W(x)) c++;
+                if (c == 9 || !profile_ok(S, W(x + 4)) || !stock_mode(W(x + 8))) return WHY_MOV;
+                for (u32 k = 0; k < i; k++) if (W(e + 12 * k) == W(x)) return WHY_MOV;
+            }
+            for (u32 i = 0; i < nl + nb; i++) {
+                u32 x = W(t + 12 * i);
+                if ((x & 3u) || x < MOV_ADDR_LO || x >= MOV_ADDR_HI) return WHY_MOV;
+                for (u32 k = 0; k < i; k++) if (W(t + 12 * k) == x) return WHY_MOV;
+            }
+        }
+    }
+#endif
     if ((a = sec(f, SEC_RATECANVAS, &ln)) != 0) {
         u32 nl = ln >= 4 ? W(a) : 0, at = a + 4, end = a + ln;
         if (!nl || nl > RCD_MAX_RCANVAS) return WHY_ENTRY;
@@ -2947,6 +3278,62 @@ static u32 vr_install(u8 *S, u32 block, const struct ogc_tab *t)
 #include "ogc_files.c"
 #include "ogc_binfilt.c"
 
+#ifdef OGC_FPL
+/* ---- the MOV rows (SEC_MOV) at the entry ---------------------------------------------------- *
+ * Every word a row's section names must hold its stock value and become ours (claimed EXCL: the
+ * loader keeps the stock bytes and puts them back at release and power-off).  Then its MOV entries
+ * go after S's body: {3, pid, mode, key*} as the firmware's MOV table holds them (0xC0CBE804..), the
+ * key the row's label + the rate's token.  A row whose words are not stock or not ours stays as it
+ * was in MOV (stock UHD there): S.MOV_WHY = (row << 16) | 1 not stock, 2 no room, 3 not ours. */
+static void mov_setup(u8 *S, const struct sl_svc *svc)
+{
+    u32 files = SW(S, S_FOBJ) + FO_FILES, n = 0, at = (SW(S, S_S_END) + 15u) & ~15u;
+    SW(S, S_MOVENT) = at;
+    for (u32 r = 0; r < SW(S, S_NROWS); r++) {
+        u32 row = rowp(S, r), f = W(files + 4 * r), ln, m = sec(f, SEC_MOV, &ln), why = 0;
+        W(row + ROW_MOV) = 0;
+        if (!m || !(W(f + RH_FLAGS) & RFLAG_MOV)) continue;
+        u32 ne = W(m + MOVSEC_NENT), t = m + MOVSEC_ENTS + 12u * ne;
+        u32 nw = W(m + MOVSEC_NLIVE) + W(m + MOVSEC_NBOOT);
+        for (u32 i = 0; i < nw && !why; i++) if (W(W(t + 12 * i)) != W(t + 12 * i + 4)) why = 1;
+        if (!why && at + MOVE_SIZE * ne > OGC_S_BYTES) why = 2;
+        for (u32 i = 0; i < nw && !why; i++)
+            if (svc->claim(svc, W(t + 12 * i), 4, (const void *)(uintptr_t)(t + 12 * i + 4), SL_EXCL) != SL_OK)
+                why = 3;
+        if (why) {
+            if (!SW(S, S_MOV_WHY)) SW(S, S_MOV_WHY) = r << 16 | why;
+            continue;
+        }
+        for (u32 i = 0; i < ne; i++, at += MOVE_SIZE, n++) {
+            u32 e = (u32)(uintptr_t)S + at, x = m + MOVSEC_ENTS + 12 * i, j = 0;
+            while (j < 8 && c_rank(j) != W(x)) j++;              /* rcd_check: a stock rate */
+            for (u32 k = 0; k < MOVE_SIZE; k += 4) W(e + k) = 0;
+            W(e + MOVE_FIVE) = 3;
+            W(e + MOVE_PID) = W(x + 4);
+            W(e + MOVE_MODE) = W(x + 8);
+            key_make(e + MOVE_KEY, f + RH_LABEL, j, 0);
+            W(e + MOVE_KEYPTR) = e + MOVE_KEY;
+            W(e + MOVE_ROW) = r;
+            W(e + MOVE_RANK) = W(x);
+        }
+        W(row + ROW_MOV) = m;
+    }
+    SW(S, S_MOVN) = n;
+    SW(S, S_S_END) = at;
+}
+
+/* the playback words (SEC_MOV's boot list) of every MOV row that is on: in from now on */
+static void mov_boot(u8 *S)
+{
+    for (u32 r = 0; r < SW(S, S_NROWS); r++) {
+        u32 row = rowp(S, r), m = W(row + ROW_MOV);
+        if (!m || !W(row + ROW_ON)) continue;
+        u32 t = m + MOVSEC_ENTS + 12u * (W(m + MOVSEC_NENT) + W(m + MOVSEC_NLIVE));
+        for (u32 i = 0; i < W(m + MOVSEC_NBOOT); i++, t += 12) W(W(t)) = W(t + 8);
+    }
+}
+#endif
+
 /* ==== the entry ======================================================================== */
 static void ogc_log(const struct sl_svc *svc, char tag, u32 v)
 {
@@ -3054,6 +3441,10 @@ int ogc_v3_entry(u8 *block, const struct sl_svc *svc, const char *path)
         int r = svc->claim(svc, TT + 0x20 * i + 4, 8, block + t->tt_off + 8 * i, SL_EXCL);
         if (r != SL_OK) { ogc_log(svc, 'T', d << 16 | ((u32)r & 0xFFFFu)); return SL_RELEASE; }
     }
+#ifdef OGC_FPL
+    mov_setup(S, svc);                          /* the MOV rows' words: checked, claimed; their entries */
+    ogc_log(svc, 'M', SW(S, S_MOVN) << 24 | (SW(S, S_MOV_WHY) & 0xFFFFFFu));
+#endif
     /* the virtual rate's LV texts, when a row offers it (claimed like everything else) */
     u32 vr_ok = vr_claims(svc, (u32)(uintptr_t)block + t->vrlv_off);
     /* 3. veneers */
@@ -3094,6 +3485,7 @@ int ogc_v3_entry(u8 *block, const struct sl_svc *svc, const char *path)
     SW(S, FN_BINKERNEL) = (u32)(uintptr_t)&ogc_binkernel;
 #ifdef OGC_FPL
     SW(S, FN_DONOR) = (u32)(uintptr_t)&ogc_donor;
+    SW(S, FN_MOVH) = (u32)(uintptr_t)&ogc_movh;
 #endif
     SW(S, S_ENABLE_FN) = (u32)(uintptr_t)&ogc_enable_set;
     for (u32 i = 0; i < SW(S, S_NENT); i++) W(entp(S, i) + ENT_KEYPTR) = entp(S, i) + ENT_KEY;
@@ -3126,6 +3518,9 @@ int ogc_v3_entry(u8 *block, const struct sl_svc *svc, const char *path)
     }
     /* channel 0's >99 fps clock gate 5/16 -> full (claimed EXCL, restored at power-off) */
     if (W(0xC0189440u) == 0x2C49F241u) W(0xC0189440u) = 0x7CFFF64Fu;   /* movw ip,#0x1249 -> #0xffff */
+#ifdef OGC_FPL
+    mov_boot(S);                                /* playback of the MOV rows' clips (claimed EXCL above) */
+#endif
     SW(S, S_QS_TAB) = (u32)(uintptr_t)block + t->qstab_off;
     SW(S, S_QS_BUF) = (u32)(uintptr_t)block + t->qsbuf_off;
     SW(S, S_QS_PRE) = W(RCACHE + 4);          /* parsed before us: let go once (ogc_qslay) */

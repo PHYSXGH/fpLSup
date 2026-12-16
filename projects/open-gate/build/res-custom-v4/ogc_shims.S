@@ -198,6 +198,103 @@ picker_replay:
     PICKSHIM pick8, 1, NX_PICK8
     PICKSHIM pick10, 2, NX_PICK10
     PICKSHIM pick12, 3, NX_PICK12
+
+/* ---- OG4K in MOV: the MOV key builder FUN_c043bb78's lookups (bl C043BC98, the MOV table +0x30;
+ * bl C043BC2C, the EIS table +0x38): r0 = the descriptor slot, r1 = the key, r4 = the request.
+ * Table 4: ogc_pick's MOV path -- our type-3 entry, or the lookup itself (with a key of ours
+ * turned into the stock key it stands for). */
+.macro MOVPICK name, nx
+.global \name
+\name:
+    push    {r0, r1, r2, r3, r4, lr}
+    mov     r2, r1
+    mov     r1, #4
+    mov     r3, r4                      @ the request (r4 here, not r6); CALLC takes r4 after this
+    CALLC   FN_PICK
+    cmp     r0, #0
+    beq     1f
+    add     sp, sp, #4
+    pop     {r1, r2, r3, r4, lr}
+    bx      lr
+1:  pop     {r0, r1, r2, r3, r4, lr}
+    PASS    \nx
+.endm
+    MOVPICK movpick, NX_MOVPICK
+    MOVPICK movpick_eis, NX_MOVPICK_EIS
+
+/* ---- the encoder's frame copies (framepatch.py): the five `bl 0xC0436750(out, entry, base, id)`
+ * (out+4.. = a copy of a buffer-pool entry): the copy, then ogc_movh(MH_FRAME, out, entry) -- the
+ * copier is a leaf that returns nothing; r0..r3 come back as they went in, as the probe's stub. */
+.macro FRAMECOPY name, nx
+.global \name
+\name:
+    push    {r0, r1, r2, r3, r4, lr}
+    LDA     ip, (S + \nx)
+    ldr     ip, [ip]
+    blx     ip                          @ 0xC0436750 (or the layer below)
+    ldr     r2, [sp]
+    ldr     r3, [sp, #4]
+    mov     r1, #MH_FRAME
+    CALLC   FN_MOVH
+    pop     {r0, r1, r2, r3, r4, pc}
+.endm
+    FRAMECOPY frame1, NX_FRAME1
+    FRAMECOPY frame2, NX_FRAME2
+    FRAMECOPY frame3, NX_FRAME3
+    FRAMECOPY frame4, NX_FRAME4
+    FRAMECOPY frame5, NX_FRAME5
+
+/* 0xC0437200's inline 11-word slot copy, its last store (bl C0437264, was `stm r2, {r0, r1}`): the
+ * store, then ogc_movh(MH_FRAME, slot = r2 - 0x28, entry = ip - 0x24).  r0..r3 and ip are dead
+ * after it (the loop reloads them). */
+.global framestm
+framestm:
+    stm     r2, {r0, r1}
+    push    {r0, r1, r2, r3, r4, lr}
+    sub     r2, r2, #0x28
+    sub     r3, ip, #0x24
+    mov     r1, #MH_FRAME
+    CALLC   FN_MOVH
+    pop     {r0, r1, r2, r3, r4, lr}
+    PASS    NX_FRAMESTM
+.global framestm_replay
+framestm_replay:                        @ the store is done above: back
+    bx      lr
+
+/* ---- the avcC writer's `blx memcpy` (Thumb, C071D890; levelpatch.py): a B.W to a Thumb veneer
+ * that enters here in ARM state (lr is the writer's own -- the blx would have replaced it): the
+ * copy, ogc_movh(MH_LEVEL, dst), then back to C071D894 in Thumb with lr as the blx leaves it. */
+.global level
+level:
+    push    {r0, r1, r2, r3, r4, lr}
+    LDA     ip, (S + NX_LEVEL)
+    ldr     ip, [ip]
+    blx     ip                          @ memcpy (chain_next: the blx's ARM target)
+    ldr     r2, [sp]
+    mov     r1, #MH_LEVEL
+    CALLC   FN_MOVH
+    pop     {r0, r1, r2, r3, r4, lr}
+    LDA     lr, 3228686485              @ 0xC071D895: after the blx, Thumb (fp L, decimal)
+    bx      lr
+.global level_replay
+level_replay:
+    LDA     ip, 3221311756              @ 0xC001510C memcpy (fp L, decimal)
+    bx      ip
+
+/* ---- the colour-shading wrapper's only caller (ARM `blx 0xC011C498` at C02BE0C0, obj in r0;
+ * shadobj.py): bl here, ogc_movh(MH_SHADE, obj), then the wrapper with lr = C02BE0C4. */
+.global shade
+shade:
+    push    {r0, r1, r2, r3, r4, lr}
+    mov     r2, r0
+    mov     r1, #MH_SHADE
+    CALLC   FN_MOVH
+    pop     {r0, r1, r2, r3, r4, lr}
+    PASS    NX_SHADE
+.global shade_replay
+shade_replay:
+    LDA     ip, 3222389913              @ 0xC011C499: the wrapper, Thumb (fp L, decimal)
+    bx      ip
 #endif
 
 /* ---- C005C020 resolution setter: r1 = value -----------------------------------
@@ -225,10 +322,26 @@ setter_replay:
 /* ---- C005BE58 recording-format setter: r1 = format (MOV guard) --------------- */
 .global fmtset
 fmtset:
+#ifndef OGC_FPL
     push    {r0, r1, r2, r3, r4, lr}
     CALLC   FN_FMT
     pop     {r0, r1, r2, r3, r4, lr}
     PASS    NX_FMTSET
+#else
+/* fp L: through, as the resolution setter -- ours before (phase 0), the firmware's setter, ours
+ * after (phase 1: the frame-rate class, when FLAG moved between CinemaDNG and MOV) */
+    push    {r0, r1, r2, r3, r4, lr}
+    mov     r2, #0
+    CALLC   FN_FMT
+    ldm     sp, {r0, r1, r2, r3}        @ the firmware's arguments, as they came
+    LDA     ip, (S + NX_FMTSET)
+    ldr     ip, [ip]
+    blx     ip                          @ the setter (or the layer below)
+    str     r0, [sp]
+    mov     r2, #1
+    CALLC   FN_FMT
+    pop     {r0, r1, r2, r3, r4, pc}
+#endif
 .global fmtset_replay
 fmtset_replay:
     push    {r4, r5, r6, lr}

@@ -98,7 +98,7 @@ S = dict(
     EXCLOWED=0x3F4,      # 1: our live row changed -> recompute the frame-rate list class after the setter
     EXCL_RECOMPUTES=0x3F8,
     SAVE_WHY=0x3FC,      # the last refused / failed BIN write: 1 file gone, 2 not this sup, 3 I/O
-    NEXT=0x400,          # 64 words: each hook's way down (chain_next or replay)
+    NEXT=0x400,          # MAX_HOOKS words (64; fp L 96): each hook's way down (chain_next or replay)
     # the virtual frame rates (K = 4: 239.76, 279.72 on 119.88; 17.98, 8.99 on 23.98)
     RPAIRS=0x600,        # 16 {internal, row} pairs: the frame-rate converter (C06BDB0C/10/18)
     SPAIRS=0x680,        # 12 {export, summary state} pairs: the summary converter (C06CB6DC/E0/E8)
@@ -134,6 +134,17 @@ if FPL:
     # the live-view resolution label's refresh: the cine LV_Resolution publisher's object and the last
     # value it posted (lvpub hook), and how often ogc_cmt posted again for a same-value row change
     S = dict(S, LVPUB_OBJ=0x780, LVPUB_VAL=0x784, LVPUB_REPOSTS=0x788)
+    # OG4K in MOV (projects/fpl-port/MOV_CUSTOM_RES.md "OG4K in MOV"): S.NEXT grows to MAX_HOOKS words
+    # (0x400..0x57F, the free 0x500.. on the fp L); the MOV state after it
+    S = dict(S,
+             MOV_ON=0x580,     # row + 1 whose MOV live writes are in the firmware's tables now, 0 = stock
+             MOVN=0x584,       # MOV picker entries (MOVE, MOV_MAX_ENT per row) ...
+             MOVENT=0x588,     # ... at this S offset (after the body, made at the entry)
+             MOV_HITS=0x58C, MOV_MISS=0x590,      # MOV picks answered / keys of ours sent back to stock
+             MOV_LVL=0x594, MOV_FRM=0x598, MOV_LV=0x59C, MOV_SHD=0x5A0,   # the MOV hooks' fixes
+             MOV_WHY=0x5A4,    # the MOV set-up at the entry: (row << 16) | why for the first refusal, 0 = ok
+             MOV_APPLIES=0x5A8,   # live writes applied / taken down (counted together)
+             FMTOWED=0x5AC)    # 1: the format setter changed FLAG -> recompute the exclusions after it
 S_WORDS_INIT = {'FMTLATCH': 0xFFFFFFFF, 'PICKOK': 1}
 
 # ---- a row (one format) -------------------------------------------------------
@@ -157,7 +168,9 @@ if FPL:
     ROW = dict(ROW, LVID=0x74,
                CROP100=0x7C,     # the data file's crop factor x 100 (SEC_CROP; 0 = none): written into
                                  # the recording request (+0x48) after a pick (ogc_pick)
-               SIZE=0x80)
+               MOV=0x80,         # its SEC_MOV (absolute, in the files' area) when it may go live in MOV
+                                 # (RFLAG_MOV, the stock words checked and claimed at the entry), 0 = not
+               SIZE=0x84)
 # §12/§14: the BIN settings area, file (and block) +32, CFG_BYTES long.  The
 # record names formats by LABEL, never by row or value.  Version 1:
 CFG = dict(MAGIC=0x00, VERSION=0x04, FLAGS=0x08, SEL=0x0C,   # SEL: 8-byte label, 0 = stock
@@ -252,6 +265,17 @@ SEC_CAPTURE_TIMING = 12                 # required: per-carrier {rank, crop, w0,
 SEC_BITDEPTH = 13                       # required u32 mask: bit 0 = 8, 1 = 10, 2 = 12
 SEC_CROP = 14                           # fp L, required: u32 crop factor x 100 (100..1000) -- a format cut out
                                         # of a wider read tells the camera so (UHDC 248: the preview's area)
+SEC_MOV = 15                            # fp L, required (MINCORE 5): the row records in MOV too (RFLAG_MOV) --
+                                        # {nent, nlive, nboot, w, h, h_live, frames, 0}, then nent x {rank, pid,
+                                        # mode}, nlive x {addr, stock, live}, nboot x {addr, stock, value}
+MOVSEC = dict(NENT=0x00, NLIVE=0x04, NBOOT=0x08, W=0x0C, H=0x10, HL=0x14, COUNT=0x18, ENTS=0x20)
+MOV_MAX_ENT, MOV_MAX_LIVE, MOV_MAX_BOOT = 4, 16, 8
+MOV_ADDR_LO, MOV_ADDR_HI = 0xC0000000, 0xC3000000     # the words a MOV section may name (the image's data)
+# a MOV picker entry in S (MOVENT): the firmware reads {3, pid, mode, key*} (the type-3 MOV entries,
+# 0xC0CBE804..); the key, its row and its rate follow
+MOVE = dict(FIVE=0x00, PID=0x04, MODE=0x08, KEYPTR=0x0C, KEY=0x10, ROW=0x20, RANK=0x24, SIZE=0x30)
+FMT_MOV = 1                             # the recording format setter's MOV (fp: camera; fp L: the same setter)
+MH_FRAME, MH_LEVEL, MH_SHADE = 0, 1, 2  # ogc_movh's kinds (the MOV recording hooks)
 BIT_DEPTHS = (8, 10, 12)                 # native menu order, not a storage policy
 RCD_VERSIONS = (3,)                     # what this core reads (v1/v2 carried per-rate entries)
 RCD_MODE_BYTES = 20                     # donor, fastest rate (fps x 100), hmax, PAL hmax (0 = hmax), x
@@ -266,11 +290,15 @@ RCD_MAX_FILE = 0x20000
 RCD_MAX_ENT, RCD_MAX_OVR, RCD_MAX_PAIRS, RCD_MAX_SECS = 32, 256, 64, 16
 RCD_MAX_NAMES = 16                      # .RCD names looked at (sorted); more are not read
 CORE_VERSION = 4                        # v4 supports RCD-owned bit-depth availability
+if FPL:
+    CORE_VERSION = 5                    # fp L v5: SEC_MOV, standby condition 3 (MOV only)
 # why a file was refused (S.RCD_WHY low half)
 RCD_WHY = dict(OPEN=1, SIZE=2, ROOM=3, READ=4, MAGIC=5, VERSION=6, NEWER=7, SUM=8, SECTION=9,
                UNKNOWN=10, FIELD=11, ENTRY=12, CANVAS=13, UI=14, PACK=15, OVERRIDE=16,
                DUPLICATE=17, PROFILE=18, S_FULL=19, VMS=20, DISABLED=21, EXCESS=22, STANDBY=23,
                BINFILT=24, BITDEPTH=25)
+if FPL:
+    RCD_WHY = dict(RCD_WHY, MOV=26)     # SEC_MOV refused (rcd_check), or its words not stock / unclaimed (entry)
 
 # ---- firmware -----------------------------------------------------------------
 IMAGER = 0xC343B588           # XC_ImageSensorIMX410 (its +0 is the mode descriptor)
@@ -288,6 +316,7 @@ FNS = ['PICK', 'SEL', 'FMT', 'CANVAS', 'NAME', 'OUT', 'VLOOK', 'V32', 'AC38', 'F
        'QSREC', 'QSLAY', 'QSLOAD', 'GATE', 'RCMT', 'VTV', 'VGUI', 'BINPATH', 'BINKERNEL', 'RECRATE', 'HDRCOPY', 'BULK', 'BIT']
 if FPL:
     FNS = FNS + ['DONOR']     # the IMX455-only tables' lookups (XLOOKS): a virtual id -> its donor
+    FNS = FNS + ['MOVH']      # the MOV recording hooks (MH_*): frame copies, level, colour shading
 HOOKS = [  # name, site, kind, replay ('' = BL site through its own target / none)
     # Inner copy entry: leave Gyro2's outer C038C77C chain intact.
     ('hdrcopy', 0xC00FBB90, 'tw'),
@@ -368,8 +397,21 @@ if FPL:
     # but the value does not.  fp L address (the fp's is 0xC059C640, not in the table).
     LVPUB = [('lvpub', 0xC0598788, 'b')]
     HOOKS += LVPUB
-    NATIVE_SITES = {n for n, _, _ in PICKS + XLOOKS + LVPUB}
+    # OG4K in MOV (projects/fpl-port/MOV_CUSTOM_RES.md "OG4K in MOV"; each the RAM probe's site):
+    # the MOV key builder 0xC043BB78's table lookups (request in r4): the MOV table (+0x30) and the EIS
+    # one (+0x38) -- ours answer a key of a live MOV row, and send any other key of ours back to stock;
+    # the encoder's frame copies (framepatch.py: the five `bl 0xC0436750` and 0xC0437200's inline copy,
+    # its last store); the avcC writer's `blx memcpy` (Thumb, levelpatch.py); the colour-shading wrapper's
+    # one caller (ARM `blx 0xC011C498`, shadobj.py).  Before the picks: pick12 stays the last veneer.
+    MOVHOOKS = [('movpick', 0xC043BC98, 'bl'), ('movpick_eis', 0xC043BC2C, 'bl'),
+                ('frame1', 0xC0436AB4, 'bl'), ('frame2', 0xC0437038, 'bl'), ('frame3', 0xC0437060, 'bl'),
+                ('frame4', 0xC0437080, 'bl'), ('frame5', 0xC04370CC, 'bl'), ('framestm', 0xC0437264, 'bl'),
+                ('level', 0xC071D890, 'tw'), ('shade', 0xC02BE0C0, 'bl')]
+    HOOKS += MOVHOOKS              # the build puts the three picks' veneers last
+    NATIVE_SITES = {n for n, _, _ in PICKS + XLOOKS + LVPUB + MOVHOOKS}
+MAX_HOOKS = 96 if FPL else 64     # S.NEXT's words (fp L: 0x400..0x57F)
 RFLAG_CLAMP, RFLAG_MAG8, RFLAG_CROP = 1, 2, 4
+RFLAG_MOV = 8                     # fp L: the row also records in MOV (SEC_MOV); FLAG 2 there
 # the virtual frame rates, core-defined (rcd entries only say which ones they time):
 # rank (fps x 100), the stock internal it rides on, that rate's export (summary)
 VRATES = ((23976, 7, 10), (27972, 7, 10), (1798, 1, 1), (899, 1, 1))
@@ -383,6 +425,9 @@ RATE_RANKS = {0: 1500, 1: 2398, 12: 2400, 2: 2500, 3: 2997, 13: 4800, 4: 5000, 5
 RATE_TABLE = 0xC0735F60
 RATE_SUFFIX = {'23_98': 1, '24': 12, '25': 2, '30': 3, '48': 13, '50': 4, '60': 5, '100': 6, '120': 7}
 SBY_COND = {'always': 0, 'crop_off': 1, 'crop_on': 2}   # a standby group's npids high half
+if FPL:
+    SBY_COND = dict(SBY_COND, mov=3)      # only while the row is live in MOV (FLAG 2): MOV's stock profiles
+SBY_COND_MAX = max(SBY_COND.values())
 
 # ---- the core's timing (2026-10-08, user: a format is its modes + their fastest rate) ----
 # Every rate: its frame period in 72 MHz cycles (broadcast rates are rational, so exact),
@@ -532,6 +577,13 @@ def header():
         else:
             out.append(f'#define {k} 0x{v:X}')
     if FPL:
+        mov = {'SEC_MOV': SEC_MOV, 'RFLAG_MOV': RFLAG_MOV, 'MOV_MAX_ENT': MOV_MAX_ENT,
+               'MOV_MAX_LIVE': MOV_MAX_LIVE, 'MOV_MAX_BOOT': MOV_MAX_BOOT, 'MOV_ADDR_LO': MOV_ADDR_LO,
+               'MOV_ADDR_HI': MOV_ADDR_HI, 'FMT_MOV': FMT_MOV, 'MH_FRAME': MH_FRAME, 'MH_LEVEL': MH_LEVEL,
+               'MH_SHADE': MH_SHADE, 'SBY_COND_MAX': SBY_COND_MAX, 'OGC_MAX_HOOKS': MAX_HOOKS}
+        mov.update({f'MOVSEC_{k}': v for k, v in MOVSEC.items()})
+        mov.update({f'MOVE_{k}': v for k, v in MOVE.items()})
+        out += [f'#define {k} 0x{v:X}' for k, v in mov.items()]
         out.append('#define OGC_FPL 1')
     out.append('#endif')
     return '\n'.join(out) + '\n'
@@ -568,7 +620,7 @@ def standby_groups(row):
 
 # the words of a filled S that the entry writes from run-time facts (addresses,
 # what uia_apply handed out); a reference comparison masks them
-RUNTIME_ROW = ('ON', 'MROW', 'QSID', 'PACK', 'PACKLEN', 'PACKCTX', 'PACKST', 'UIRES') + (('LVID',) if FPL else ())
+RUNTIME_ROW = ('ON', 'MROW', 'QSID', 'PACK', 'PACKLEN', 'PACKCTX', 'PACKST', 'UIRES') + (('LVID', 'MOV') if FPL else ())
 
 
 def state_blob(rows):

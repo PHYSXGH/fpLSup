@@ -1,5 +1,5 @@
 """Give a tall MOV picture tall encoder frames without touching the pool table (RAM only).
-install [H [N]] | height H [N] | log | remove | show
+install [H [N [LV]]] | height H [N] | lv 0|1 | log | remove | show
 
     FPSUP_CAMERA=fpl PYTHONPATH=fpSup/fp_usb_shell python3 framepatch.py install 2560
 
@@ -42,9 +42,12 @@ def asm(src, base):
 RING = 16                              # log records: {caller, entry, h before, h after}
 
 
-def stub(base, h=0, count=0):
+def stub(base, h=0, count=0, lv=0):
     """The stub, then its data: +0 H (0 = log only), +4 call count, +8 RING x 4 words, then N (the
-    copy's frame count when H applies; 0 = keep).
+    copy's frame count when H applies; 0 = keep), then LV (non-zero: live view's 1620x911 output
+    copy gets 1080 rows and the 320x180 one 213 -- RES-Custom's ogc_out for 3:2 rows; the recording's
+    preview copy 1920x1080 fmt 0 x4 bank 0 gets 1620 columns (2026-12-16 test: its picture is the whole
+    3:2 frame squeezed, which tap-to-focus shows as is).
     +0: from 0xC0437200's refresh (does its last store, then the slot is `out`); +ENTRY2: in place
     of `bl 0xC0436750`."""
     def src(data):
@@ -79,6 +82,14 @@ def stub(base, h=0, count=0):
         ldr ip, [r0, #8]
         str ip, [r3, #8]
         ldr r2, [r0, #4]
+        ldr ip, ={1620}
+        cmp r2, ip
+        beq lv
+        cmp r2, #320
+        beq thumb
+        ldr ip, ={1920}
+        cmp r2, ip
+        beq recpv
         ldr ip, ={3840}
         cmp r2, ip
         bne done
@@ -107,6 +118,53 @@ def stub(base, h=0, count=0):
         ldr r2, [r4, #{8 + 16 * RING}]
         cmp r2, #0
         strne r2, [r0, #0x20]
+        b done
+    lv:
+        ldr r2, [r0, #8]
+        ldr ip, ={911}
+        cmp r2, ip
+        bne done
+        ldr r2, [r4, #{12 + 16 * RING}]
+        cmp r2, #0
+        beq done
+        ldr r2, ={1080}
+        str r2, [r0, #8]
+        str r2, [r0, #0x18]
+        str r2, [r3, #12]
+        b done
+    recpv:
+        ldr r2, [r0, #8]
+        ldr ip, ={1080}
+        cmp r2, ip
+        bne done
+        ldr r2, [r0, #0x1c]
+        cmp r2, #0
+        bne done
+        ldr r2, [r0, #0x20]
+        cmp r2, #4
+        bne done
+        ldr r2, [r0, #0x2c]
+        cmp r2, #0
+        bne done
+        ldr r2, [r4, #{12 + 16 * RING}]
+        cmp r2, #0
+        beq done
+        ldr r2, ={1620}
+        str r2, [r0, #4]
+        str r2, [r0, #0x14]
+        str r2, [r3, #12]
+        b done
+    thumb:
+        ldr r2, [r0, #8]
+        cmp r2, #180
+        bne done
+        ldr r2, [r4, #{12 + 16 * RING}]
+        cmp r2, #0
+        beq done
+        mov r2, #213
+        str r2, [r0, #8]
+        str r2, [r0, #0x18]
+        str r2, [r3, #12]
     done:
         pop {{r4, pc}}
         .ltorg
@@ -114,7 +172,7 @@ def stub(base, h=0, count=0):
     n = len(asm(src(0xC0700000), base))
     code = asm(src(base + 4 * n), base)
     assert len(code) == n
-    return code + [h, 0] + [0] * (4 * RING) + [count]
+    return code + [h, 0] + [0] * (4 * RING) + [count, lv]
 
 
 def bl_word(site, target):
@@ -125,7 +183,7 @@ def bl_word(site, target):
 
 def data_at():
     base = json.load(open(STATE))['stub']
-    return base + 4 * (len(stub(base)) - 3 - 4 * RING)
+    return base + 4 * (len(stub(base)) - 4 - 4 * RING)
 
 
 def words(base=None):
@@ -156,11 +214,17 @@ def main():
         flush()
         print('H', rd(d)[0], 'N', rd(d + 8 + 16 * RING)[0])
         return
+    if cmd == 'lv':                           # lv 1: live view's output copies 3:2 (1080 / 213 rows)
+        d = data_at()
+        setw(d + 12 + 16 * RING, int(sys.argv[2]))
+        flush()
+        print('LV', rd(d + 12 + 16 * RING)[0])
+        return
     if cmd == 'log':
         d = data_at()
         h, n = rd(d, 2)
         ring = rd(d + 8, 4 * RING)
-        print(f'H {h}, N {rd(d + 8 + 16 * RING)[0]}, {n} calls; newest last:')
+        print(f'H {h}, N {rd(d + 8 + 16 * RING)[0]}, LV {rd(d + 12 + 16 * RING)[0]}, {n} calls; newest last:')
         for i in range(max(0, n - RING), n):
             c, e, hb, ha = ring[4 * (i % RING):4 * (i % RING) + 4]
             print(f'  #{i:4d} from {c - 4:#x} entry {e:#x} h {hb} -> {ha or "-"}')
@@ -169,17 +233,18 @@ def main():
         raise SystemExit(f'sites not stock: {[hex(c) for c in cur]} (remove first)')
     h = int(sys.argv[2]) if len(sys.argv) > 2 else 0
     cnt = int(sys.argv[3]) if len(sys.argv) > 3 else 0
+    lv = int(sys.argv[4]) if len(sys.argv) > 4 else 0
     n = len(stub(0xC0700000))
     base = cave.claim(f'framepatch2_{n}', 4 * n)
     assert base % 4 == 0
-    for i, x in enumerate(stub(base, h, cnt)):
+    for i, x in enumerate(stub(base, h, cnt, lv)):
         setw(base + 4 * i, x)
     flush()
     for x, _, p in words(base):
         setw(x, p)
     flush()
     json.dump({'stub': base}, open(STATE, 'w'))
-    print(f'installed: stub {base:#x} ({n} words), H {h} N {cnt}; sites', [hex(rd(x)[0]) for x, _, _ in sites])
+    print(f'installed: stub {base:#x} ({n} words), H {h} N {cnt} LV {lv}; sites', [hex(rd(x)[0]) for x, _, _ in sites])
 
 
 if __name__ == '__main__':

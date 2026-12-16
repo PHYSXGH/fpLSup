@@ -133,6 +133,9 @@ static u32 vrc_apply(u8 *S, struct vrc_state *v, u32 id)
         v->asset_used+=(ln+3u)&~3u;
     }
     SW(S,S_FLAG)=0; dmb();
+#ifdef OGC_FPL
+    mov_apply(S,0);                             /* the MOV words back before S is replaced */
+#endif
     copy((u32)(uintptr_t)S+S_BODY,stage+S_BODY,SW(T,S_S_END)-S_BODY);
     copy((u32)(uintptr_t)S+S_NROWS,stage+S_NROWS,S_VMID0+4u-S_NROWS);
     copy((u32)(uintptr_t)S+S_VMDONOR,stage+S_VMDONOR,4u*OGC_MAX_VMS);

@@ -160,6 +160,10 @@ The 249 Mpx/s ceiling assumed earlier (UHD tops out at 29.97 in stock MOV) is wr
 decode errors, 570 distinct frames (no repeats), ~69.6 Mbit/s (the FHD row's bit rate). That is
 ~497 Mpx/s sustained. The picture is the FHD pipeline's frame scaled up (soft), as expected, and the
 FHD mode's frame buffers took 4K frames without a freeze.
+(What this measured: the encoder only. The sensor read was FHD 59.94's own (2x2-binned 4784x1700, a
+59.94 mode); the 4K frames were its picture scaled up. The 3:2 full-height read -- modes 3 / 98,
+4784x3190 -- tops out at 38.43 fps, so a real 3840x2560 from the whole sensor stays at <= ~38
+fps whatever the encoder can do; 29.97 is fine.)
 Left as limits for OG4K MOV: the frame buffers (descriptors at 0xC2F31298 are 3840x2160; larger is
 untested) and H.264 level 5.1 (36,864 macroblocks per frame: 3840x2560 = 38,400 does not fit,
 3744x2496 = 36,504 does).
@@ -389,3 +393,128 @@ to 2560 after it; movwatch.py streams the planner, the job and the patch's call 
 repairs the colour-shading centre (the pink band); shadwatch.py logs the shading register shadows;
 rawgrab.py samples the raw ring (unused by the recording). Settings copy 4 is heap: it
 moved 0x40 down once after a rate switch -- check a copy starts with 3840 before writing its height.
+
+## The live views (2026-12-09, static; camera test pending)
+RES-Custom's 3:2 formats get 3:2 views from three things (open-gate/build/res-custom-v4): the two
+aspect sites (fp 0xC0306EA0 / 0xC0306EEC -> fp L 0xC030AF38 / 0xC030AF84, stock `mov r0, #3`)
+returning 2; video live view p51 and the half-press / focus profiles taking photo mode's heights
+(fpl_formats.LV32, six groups); and ogc_out swapping live view's output descriptors 1620x911 ->
+1620x1080 and 320x180 -> 320x213. RAM equivalents: tools/probe/lv32.py `set` (1 and 2; every mode
+while set) and framepatch.py's new LV word (`install 2560 5 1` or `lv 1`: the same copies pass its
+stub; unicorn: 4K / live view / thumbnail / other entries as intended). To check: live view, the
+half-press focus view and the recording view all 3:2 and unstretched; the clip unchanged.
+**On the camera (2026-12-09, same boot as the colour-shading fix):** the card's RES-Custom core had
+hooked both aspect sites (`b aspect`, 0xEA108318 / 0xEA108307; it answers 2 only for its own rows):
+lv32.py now keeps whatever is there for undo and puts `mov r0, #2`. With the 3:2 recipe +
+`framepatch.py install 2560 5 1` + `lv32.py set` + `shadobj.py install 1`, after the rate switch:
+the planner's live-view slot 1620x1080 (framepatch log: 911 -> 1080, 180 -> 213), disp0 1620x1080
+with the whole 1919x1266 box. **Live view, the half-press focus view and the recording view are 3:2
+and fine** (the user). **A001_298**: 3840x2560 High@6.0, 600 frames / 20 s, all distinct, no gaps,
+no errors, no band (largest chroma step 0.74).
+
+## In-camera playback (2026-12-09, camera + static)
+- A 3840x2560 clip's thumbnail shows (single-frame decode sizes itself from the clip: 0xC0712532);
+  pressing play hangs the UI every time (no message). `tkos tsklist`: every MP_* task (MP_main /
+  dec / resiz / disp / read / index) dormant, PlyMgr waiting on a flag -- the player never starts and
+  the UI waits for it forever (in one boot the PLAY log showed it: ePLAY_ERR from the start step).
+- The playback size table (XC_MoviePlay, RAM 0xC2F0495C, 4 x {w, h, count, flag, flag2}: 3840x2160
+  6/1/0, 1920x1080 6/1/0, 1280x720 3/1/0, 640x480 3/1/?) is read by three lookups (0xC0713E20 +0xC,
+  0xC0713E68 +0x10, 0xC0713EB0 +8; defaults 0 / 1 / 3). Overwriting its 3840x2160 entry breaks stock
+  UHD playback (A001_286 froze) -- the 640x480 entry (and the output list's 4096x2160,
+  0xC0BF60BC) take 3840x2560 instead.
+- The decoder setup 0xC070F678(cfg, mode): frame bytes 0xC071C888(w, h, flag) = ceil(w/16) ceil(h/16)
+  x 512 (x 256 with the table's flag) must fit cfg+0x14; frames needed = 3 (the level table
+  0xC2F04CC8, level 4) x 2 (flag) + the table's count must fit cfg+0x10. decprobe.py (log at the
+  `blx 0xC070BDB8`, 0xC06B13E4): stock UHD cfg {.., frames from 0x50801000, next region 0x57501000,
+  12, 0x7E9000, .., 3840, 2160}; for A001_298 the player itself gives 10 x 0x960000 (the same ~98 MB)
+  -- 6 + 6 = 12 > 10: refused. Fix to test: the 3840x2560 entry's count 4 (6 + 4 = 10).
+- **It plays** (camera, 2026-12-09): table entry {3840, 2560, **4**, 1, 0} in place of 640x480 and
+  the output list's 4096x2160 -> 3840x2560 (stock 3840x2160 entries kept: A001_286 still plays).
+  6 + 4 = 10 = the player's own allocation (10 x 0x960000; it sizes the frames from the table).
+- **But parts of the picture stick for 0.5-1 s** (the user: all over the picture, brightness /
+  colour / detail right, "as if the decoder didn't have enough time to move the mosaics in place";
+  pausing shows a clean frame -- probably re-decoded by the single-frame path). The clip: P only,
+  1 reference, an I frame every 30 (1 s). The file's audio is clean; in the camera it breaks up or
+  stops at ~18 s.
+  Tried: the decoder's per-row work buffers to 160 rows (decbuf.py: +0x74 / +0xDC / +0x6C) -- no
+  change; 11 frames + count 5 (decprobe.py) -- "maybe slightly fewer", froze at the end; the
+  reference reservation 3 x 2 -> 2 x 2 (`adds r2, #2` -> #1 at 0xC070F804) + count 6 -- still
+  sticking; the non-compact mode (flag 0, count 3) -- the player gave up (froze); map 5 region 4 +4
+  MB -- no effect (the player's frame area is fixed: 0x50801000..0x57501000); **a 23.976 fps copy**
+  (A001_299: only the timescales and SIGMA's rate rational changed, ~236 Mpx/s, below stock UHD's
+  249) -- still sticking. Reading memory over USB during playback (~20 MB/s) makes it visibly worse.
+  Reading: decode that does not finish (a time budget / clock per frame, not the frame rate). Where
+  the playback frames live is not settled (0x50801000 / 0x75F01000 stayed constant while playing).
+  Next: the codec driver's decode-completion wait / clock (0xC0723508 -> 0xC0706BA8 -> 0xC0707FA8).
+
+## OG4K in MOV: the RES-Custom design (2026-12-09, static study; the user: name "OG4K", 23.98 / 24 / 25 / 29.97)
+From a study of open-gate/build/res-custom-v4 (cited lines there) against the RAM recipe:
+- **Menu:** there is one resolution CSV (B2_5_4); every row is appended to it (rcd.py:398, ogc.c
+  ui_rows) and maps back to stock value 3 -- the OG4K CinemaDNG row is already in the list the camera
+  shows in MOV (recording stock UHD there). So OG4K becomes MOV-capable: no menu change, stock UHD
+  untouched. (Shown / greyed in MOV today: to check on the camera.)
+- **Going live in MOV:** today `refresh` goes live only with FMTLATCH 0 (ogc.c:656) and `ogc_restore`
+  refuses MOV (ogc.c:1414). fp L only: a row flag RFLAG_MOV (header bit 3, already accepted by
+  rcd_check / rcd.py) and FLAG = 2 in MOV, so the CinemaDNG-only consumers that test `== 1` (the gs
+  raw-movie shim, m12_header_entry) stay off; audit the other truthy FLAG uses; ogc_fps probably on.
+- **Picker:** MOV's key builder 0xC043BB78 (request in r4): EIS -> +0x38 (bl 0xC043BC2C), DCI -> +0x40
+  (0xC043BC70), else `bl 0xC043CF88` (+0x30) at **0xC043BC98** -- a new pick hook (mov r3, r4; a MOV
+  table code) handing out type-3 entries {3, vpid, vmode, key}; the name hook already puts "OG4K"
+  into the key. Stock MOV UHD: 29.97 p101/155, 25 p121/159, 24 p141/160, 23.98 p161/161 (p121/141/161
+  read unbinned) -- every rate's virtual profile based on p101 (binned 4784, resize 1269), canvas as
+  mov32.py. Virtual profile ids from the MOV class (p101..989; 67 empty slots, untested) -- and
+  ogc_canvas must not write the DNG bit-depth fields (+0x80/+0x84/+0x30) on them. Virtual modes:
+  OG4K's (donor 98, retimed) -- gated by id range only; untested in MOV at 23.98 / 24 / 25.
+- **Size / bit-rate tables:** all {3840, 2160} places are static data (0xC073F990, the GOP rows
+  0xC0BC1E28.., the playback / output tables, ...) and must differ only while the row is live: a new
+  live-write list (save stock, write on going live, restore on leaving -- vrate_follow, ogc.c:416, is
+  the pattern), applied in `transact`. Settings copies on the heap: a run-time fix (or found
+  unnecessary). Which of the 17 "other" pairs matter: to establish.
+- **Hooks:** level 6.0 (Thumb `blx memcpy` 0xC071D890), encoder frame copies (5 bl + the stm at
+  0xC0437264, or one hook on 0xC0436750's entry + 0xC0437264), the colour-shading centre (ARM blx at
+  0xC02BE0C0, needs an explicit replay). fp L: 58 / 64 hook slots used -- the table grows (S
+  0x500..0x5FF free); 26 / 32 functions; shims 0x1434 / 0x1800.
+- **Playback:** boot claims + writes (as CLK0): the 640x480 entry -> {3840, 2560, 4, 1, 0}, the output
+  list's 4096x2160 -> 3840x2560 (HDMI DCI output to check).
+- **3:2 views:** the row's aspect 2, LV32 groups and ogc_out -- as CinemaDNG OG4K (to check in MOV).
+- **Tests:** extend test_fpl_rescustom.py (FLAG 0/1/2, MOV restore, type-3 pick, live writes restored,
+  boot claims, the stubs in unicorn with mutations); fp suites prove the fp core unchanged (7b575c72).
+Order: camera checks that shape the code first (the 17 pairs, the heap copies, OG4K's menu state in
+MOV), then core: MOV-live + picker + live writes (29.97, stock mode 3 or donor 98), then hooks, then
+the other rates.
+**Camera check (2026-12-11): the minimal live-write set is enough.** OG4K is already in the MOV
+resolution list (the user). mov32 + movsrc on the three main pairs only (0xC073F990, 0xC2F0495C,
+0xC0BF60C4) + movsize --keep-canvas + levelpatch + framepatch 2560 5 1 + lv32 + shadobj 1; the 17
+other pairs stock and settings copies 3 / 4 NOT fixed (they stayed 3840x2160; the settings block and
+copies 1 / 2 / 5 hold 3840x2560 in the first pair and 3840x2160 in the second): **A001_300** --
+3840x2560 High@6.0, 540 frames, all distinct, no gaps / errors, no band (largest chroma step 0.82),
+picture right, no pink line in the recording view. So the core's live writes are those three pairs
+plus the GOP bit-rate rows and the live settings (movsize); the 17 pairs and the heap copies stay.
+**Tap-to-focus while recording squashes the view** (the user, 2026-12-11, RAM recipe A001_300 set-up):
+tapping the screen to choose a focus area mid-take turns the recording view into the whole 3:2
+picture squeezed into 16:9 (not cropped). pidring: no profile change at the tap (p51 / p1551 / p1586
+before, p101 for the take) -- so not a canvas profile. Likely the display rebuilding from the main
+output descriptor, which only the core's ogc_out (fp L 0xC04380B0) makes 3:2 -- not live in the RAM
+test. To check on the OG4K MOV card (tap during a take); if it still squashes, watch disp0 / the
+planner at the tap.
+On card r35 (2026-12-16; ogc_out now stays out in MOV, it made no difference on r34 either) the tap still
+gives the squashed 16:9 view, which goes back to 3:2 by itself when the focus-area selection ends; the
+core's state stays right throughout (FLAG 2, ASPECT 2, PICKOK 1, MOV_MISS 0). Ruled out: (1) the aspect ->
+ratio converter 0xC02DF048 (probe on its second word 0xC02DF04C): all 362 calls around the tap asked for
+2 (3:2), from the focus-frame code 0xC030AE3C / 0xC030AE4C; (2) disp0 / the scalers / the planner: only
+rotating buffer pointers change at the tap; (3) the movie settings' second size pair (+0x1C/+0x20, still
+3840x2160 in r35 -- the firmware writes it back at every stop): set to 2560 in RAM before the take -- but the
+firmware writes it back to 2160 at record start too (pairwatch: 6.3 s, at the start); set again mid-take:
+the tap still squashed; and a RAM stub at the record start's rectangle build (0xC06A2734 `add r1, r5,
+#0x1c` -> bl stub: the pair 2160 -> 2560 just before the two `bl 0xC02DEDC8` that read it): the tap still
+squashed (and the pair read 2160 again afterwards, so the firmware also writes it after that point). Seen: the display-rect functions 0xC02F8440 / 0xC02DEDC8 -- record start adds callers
+0xC06A2740 / 0xC06A275C (r1 = settings + 0x1C), 0xC02FC7C8, 0xC030AF50; the tap path's caller is
+0xC030AFCC (r1 0xC39FBD80, a ratio object built at 0xC02F8668). Lead, untested: during a take the live
+view's buffer is the recording path's 1920x1080 slot (planner +0x48), holding the whole 3:2 picture
+squeezed; the normal view stretches it back by the aspect, and the focus-area view seems to draw the same
+buffer into a 16:9 rectangle.
+**Solved (2026-12-16).** The lead checked out: the take's preview slot (planner +0x48, 1920x1080 fmt 0 x4,
+4,177,920 B) read back by CPU reads mid-take matches the clip's *whole* 3:2 frame squeezed to 1920x1080
+(correlation 0.98; a 16:9 centre crop 0.85). framepatch.py with one more rule -- that copy (fmt 0, count 4,
+bank 0) gets 1620 columns, as live view's 1620x1080 -- on top of r35 (the core's frame hooks parked): the
+normal view stays 3:2, the tap view stays 3:2, no artifacts. In the core as card r36 (RESCUSTOM_PORT.md).

@@ -16,7 +16,8 @@ from recdiag import find_s, rd, setw, flush
 HERE = os.path.dirname(os.path.abspath(__file__))
 STATE = os.path.join(HERE, 'callring.json')
 NREC = 64
-SAFE = {0xE24DD008}                      # sub sp, sp, #8 (0xC0437D64)
+SAFE = {0xE24DD008,                      # sub sp, sp, #8 (0xC0437D64)
+        0xE5922000}                      # ldr r2, [r2] (0xC03B9E60: the movie player start, r0 = player, r2 = vtable + 0xC)
 
 
 def stub_words(base, rec, s, addr, w0):

@@ -63,6 +63,8 @@ def encode(row, pack, version=None, mincore=None, extra=()):
         mincore = max(mincore, 3)
     if 'bit_depths' in row:
         mincore = max(mincore, 4)
+    if L.FPL and row.get('mov'):
+        mincore = max(mincore, 5)         # SEC_MOV and standby condition 3: an older core refuses it
     if not _text_ok(lab, 8, label=True):
         raise RcdError('FIELD', f'label {lab!r}')
     # v3 (2026-10-08): the modes and their fastest rate; the core makes the entries
@@ -123,6 +125,8 @@ def encode(row, pack, version=None, mincore=None, extra=()):
         for o in row['overrides']:
             vm += struct.pack('<4I', *o)
         secs.append((L.SEC_VMODES, 1, vm))
+    if row.get('mov'):
+        secs.append((L.SEC_MOV, 1, mov_encode(row['mov'])))
     if row.get('capture_timing'):
         # A required section prevents older cores silently recording at the
         # carrier rate. UI/container rates retain the generated entry key.
@@ -208,7 +212,7 @@ def decode(data, image=None, stock_ids=None):
             raise RcdError('SECTION')
         if typ not in (L.SEC_MODES, L.SEC_VMODES, L.SEC_CANVAS, L.SEC_UI, L.SEC_PACK,
                        L.SEC_STANDBY, L.SEC_RATECANVAS, L.SEC_BINFILT, L.SEC_CAPTURE_TIMING,
-                       L.SEC_BITDEPTH) + ((L.SEC_CROP,) if L.FPL else ()):
+                       L.SEC_BITDEPTH) + ((L.SEC_CROP, L.SEC_MOV) if L.FPL else ()):
             if flags & 1:
                 raise RcdError('UNKNOWN')
             continue
@@ -220,6 +224,8 @@ def decode(data, image=None, stock_ids=None):
             raise RcdError('BITDEPTH', 'bit-depth policy must be required')
         if typ == L.SEC_CROP and (flags != 1 or ln != 4):
             raise RcdError('FIELD', 'crop factor section')
+        if typ == L.SEC_MOV and flags != 1:
+            raise RcdError('MOV', 'the MOV section must be required')
         secs[typ] = (off, ln)
     for t in (L.SEC_MODES, L.SEC_CANVAS, L.SEC_UI, L.SEC_PACK):
         if t not in secs:
@@ -317,7 +323,7 @@ def decode(data, image=None, stock_ids=None):
                 raise RcdError('STANDBY')
             npid, npair = w(at) & 0xFFFF, w(at + 4)
             cond = w(at) >> 16
-            if cond > 2 or not (0 < npid <= L.MAX_SBY_PIDS and 0 < npair <= L.MAX_SBY_PAIRS) or \
+            if cond > L.SBY_COND_MAX or not (0 < npid <= L.MAX_SBY_PIDS and 0 < npair <= L.MAX_SBY_PAIRS) or \
                     at + 8 + 4 * npid + 8 * npair > off + ln:
                 raise RcdError('STANDBY')
             pids = [w(at + 8 + 4 * i) for i in range(npid)]
@@ -352,6 +358,11 @@ def decode(data, image=None, stock_ids=None):
             at += 16 + 8 * npair
         if at != off + ln:
             raise RcdError('ENTRY')
+    out['mov'] = None
+    if L.FPL and (L.SEC_MOV in secs or w(H['FLAGS']) & L.RFLAG_MOV):
+        if L.SEC_MOV not in secs or not w(H['FLAGS']) & L.RFLAG_MOV or w(H['MINCORE']) < 5:
+            raise RcdError('MOV', 'RFLAG_MOV, SEC_MOV and MINCORE 5 go together')
+        out['mov'] = mov_decode(data, *secs[L.SEC_MOV], image, stock_ids)
     out['overrides'] = []
     if L.SEC_VMODES in secs:
         off, ln = secs[L.SEC_VMODES]
@@ -365,6 +376,52 @@ def decode(data, image=None, stock_ids=None):
                 raise RcdError('OVERRIDE')
             out['overrides'].append((donor, kind, o, v))
     return out
+
+
+def mov_encode(m):
+    """SEC_MOV (fp L): m = {'entries': [(rank, pid, mode)], 'size': (w, h, h_live), 'frames': n,
+    'live': [(addr, stock, live)], 'boot': [(addr, stock, value)]}"""
+    w, h, hl = m['size']
+    b = struct.pack('<8I', len(m['entries']), len(m['live']), len(m['boot']), w, h, hl, m['frames'], 0)
+    for e in m['entries']:
+        b += struct.pack('<3I', *e)
+    for x in list(m['live']) + list(m['boot']):
+        b += struct.pack('<3I', *x)
+    return b
+
+
+def mov_decode(data, off, ln, image=None, stock_ids=None):
+    """SEC_MOV, the checks ogc.c rcd_check makes (and, with the image, its entry's stock check)"""
+    w = lambda o: struct.unpack_from('<I', data, o)[0]               # noqa: E731
+    if ln < 0x20:
+        raise RcdError('MOV', 'short')
+    ne, nl, nb, mw, mh, mhl, frames, z = struct.unpack_from('<8I', data, off)
+    if not 0 < ne <= L.MOV_MAX_ENT or nl > L.MOV_MAX_LIVE or nb > L.MOV_MAX_BOOT or z or \
+            ln != 0x20 + 12 * (ne + nl + nb):
+        raise RcdError('MOV', 'counts')
+    if not (0 < mw <= 0x2000 and 0 < mh <= 0x2000 and 0 < mhl <= 0x2000 and 0 < frames <= 6):
+        raise RcdError('MOV', 'size')
+    at = off + 0x20
+    ents = [struct.unpack_from('<3I', data, at + 12 * i) for i in range(ne)]
+    stock_ranks = [r[7] for r in L.RATES]
+    if len({e[0] for e in ents}) != ne or any(e[0] not in stock_ranks or e[1] > L.PID_MAX or
+                                              e[1] in L.VPID_POOL for e in ents):
+        raise RcdError('MOV', 'entries')
+    if stock_ids is not None and any(e[2] not in stock_ids for e in ents):
+        raise RcdError('MOV', 'a MOV entry names a mode the sensor does not have')
+    at += 12 * ne
+    words = [struct.unpack_from('<3I', data, at + 12 * i) for i in range(nl + nb)]
+    addrs = [a for a, _, _ in words]
+    if len(set(addrs)) != len(addrs) or any(a % 4 or not L.MOV_ADDR_LO <= a < L.MOV_ADDR_HI for a in addrs):
+        raise RcdError('MOV', 'addresses')
+    if image is not None:
+        for a, st, _ in words:
+            if struct.unpack_from('<I', image, a - 0xC0000000)[0] != st:
+                raise RcdError('MOV', f'0x{a:08X} is not {st} in the image')
+        for _, pid, mode in ents:
+            _base_row(image, pid)
+    return {'entries': ents, 'size': (mw, mh, mhl), 'frames': frames,
+            'live': words[:nl], 'boot': words[nl:]}
 
 
 def _base_row(image, pid):
