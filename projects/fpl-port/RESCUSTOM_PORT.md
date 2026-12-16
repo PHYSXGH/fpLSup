@@ -826,3 +826,16 @@ MH_FRAME rule also gives that copy (1920x1080, fmt 0, x4, bank 0; a 3:2 row live
 the RAM test of it kept 3:2 through the tap. Core sha256
 83068beb87847d406d47791cd8e2216fe54bd4f46502870ee11a28fed5653578; .RCDs as r34; fp core 7b575c72 unchanged;
 test_fpl_rescustom 40/40 (the frame test extended; the rule disabled fails it).
+**Tap-to-focus in CinemaDNG (2026-12-16).** W48K and UHDC takes: the tap view showed the picture stretched to
+3:2 (back to normal when the focus-area selection ends). Every row records on OG4K's 3:2 base profile
+(p2061), whose take preview copies are 1620x1080 (fmt 0, x4, bank 0) and 320x213 -- stock CinemaDNG UHD's
+take has 1920x1080 / 320x180; W48K's live view 1620x911 / 320x180. framepatch.py LV 2 (RAM): 911 / 180 gave
+a 16:9 tap view (better, not W48K's); 571 / 113 (the active 4768x1680) was wider than the recording view;
+694 / 137 -- the recording view's frame, aspect 5 = 21:9 in the firmware's aspect table 0xC0B846E0 -- kept
+the recording view's shape through the tap. **r37** (`cards/20261216-rescustom-og4kmov-r5` = r36 with a new
+core): ogc_movh's frame rule, CinemaDNG (FLAG 1) and a row that is not 3:2: those two copies get the rows of
+the row's aspect (3 16:9 911 / 180, 5 21:9 694 / 137, 9 2:1 810 / 160; precomputed, the core has no divide).
+Core sha256 7e9fecb61ca7659ca22f5e33e4a8bbbb3eae4b90670197d922e9da57ca9cd752; .RCDs as r34; fp core
+7b575c72 unchanged; test_fpl_rescustom 40/40 (the frame test: 21:9 and 16:9 rows, a 3:2 row untouched; the
+branch disabled fails it). Note: aspect 5 is 21:9 (2.33:1) while W48K records 2.81:1 -- the recording view
+frames it narrower than it records.

@@ -47,7 +47,9 @@ def stub(base, h=0, count=0, lv=0):
     copy's frame count when H applies; 0 = keep), then LV (non-zero: live view's 1620x911 output
     copy gets 1080 rows and the 320x180 one 213 -- RES-Custom's ogc_out for 3:2 rows; the recording's
     preview copy 1920x1080 fmt 0 x4 bank 0 gets 1620 columns (2026-12-16 test: its picture is the whole
-    3:2 frame squeezed, which tap-to-focus shows as is).
+    3:2 frame squeezed, which tap-to-focus shows as is).  LV 2 instead: a CinemaDNG take of a non-3:2
+    RES-Custom format (on OG4K's 3:2 profile) -- its preview copies 1620x1080 fmt 0 x4 bank 0 / 320x213 go
+    get H / N rows (the format's own aspect: W48K 571 / 113).
     +0: from 0xC0437200's refresh (does its last store, then the slot is `out`); +ENTRY2: in place
     of `bl 0xC0436750`."""
     def src(data):
@@ -120,13 +122,16 @@ def stub(base, h=0, count=0, lv=0):
         strne r2, [r0, #0x20]
         b done
     lv:
+        ldr r2, [r4, #{12 + 16 * RING}]
+        cmp r2, #2
+        beq dng16
         ldr r2, [r0, #8]
         ldr ip, ={911}
         cmp r2, ip
         bne done
         ldr r2, [r4, #{12 + 16 * RING}]
-        cmp r2, #0
-        beq done
+        cmp r2, #1
+        bne done
         ldr r2, ={1080}
         str r2, [r0, #8]
         str r2, [r0, #0x18]
@@ -147,20 +152,51 @@ def stub(base, h=0, count=0, lv=0):
         cmp r2, #0
         bne done
         ldr r2, [r4, #{12 + 16 * RING}]
-        cmp r2, #0
-        beq done
+        cmp r2, #1
+        bne done
         ldr r2, ={1620}
         str r2, [r0, #4]
         str r2, [r0, #0x14]
         str r2, [r3, #12]
         b done
+    dng16:
+        ldr r2, [r0, #8]
+        ldr ip, ={1080}
+        cmp r2, ip
+        bne done
+        ldr r2, [r0, #0x1c]
+        cmp r2, #0
+        bne done
+        ldr r2, [r0, #0x20]
+        cmp r2, #4
+        bne done
+        ldr r2, [r0, #0x2c]
+        cmp r2, #0
+        bne done
+        ldr r2, [r4]
+        str r2, [r0, #8]
+        str r2, [r0, #0x18]
+        str r2, [r3, #12]
+        b done
     thumb:
+        ldr r2, [r4, #{12 + 16 * RING}]
+        cmp r2, #2
+        bne thumb1
+        ldr r2, [r0, #8]
+        cmp r2, #213
+        bne done
+        ldr r2, [r4, #{8 + 16 * RING}]
+        str r2, [r0, #8]
+        str r2, [r0, #0x18]
+        str r2, [r3, #12]
+        b done
+    thumb1:
         ldr r2, [r0, #8]
         cmp r2, #180
         bne done
         ldr r2, [r4, #{12 + 16 * RING}]
-        cmp r2, #0
-        beq done
+        cmp r2, #1
+        bne done
         mov r2, #213
         str r2, [r0, #8]
         str r2, [r0, #0x18]

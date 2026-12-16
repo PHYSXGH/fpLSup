@@ -895,6 +895,22 @@ class FplMovShimTests(unittest.TestCase):
             self.assertEqual(self.frame(q, self.UHD)[1:12], self.UHD, k)
             self.assertEqual(self.frame(q, lv)[1:12], lv, k)
             self.assertEqual(self.frame(q, pv)[1:12], pv, k)
+        # CinemaDNG (FLAG 1), a format that is not 3:2: the 3:2 base profile's take preview copies
+        # 1620x1080 fmt 0 / 320x213 -> rows for the row's aspect, as the recording view frames it
+        # (W48K aspect 5 = 21:9: 694 / 137, camera 2026-12-16; 16:9: stock's 911 / 180); live view's
+        # own (bank 1) and a 3:2 row's stay
+        dpv = (1620, 1080, 0, 0, 1620, 1080, 0, 4, 4177920, 1, 0)
+        dth = (320, 213, 0, 0, 320, 213, 3, 4, 76800, 1, 0)
+        for asp, ph, th_h in ((5, 694, 137), (3, 911, 180)):
+            q = self.rig(flag=1, mov_on=0)
+            q.put(q.S + 0x2000 + q.L.ROW['ASPECT'], asp)
+            self.assertEqual(self.frame(q, dpv)[1:12], (1620, ph, 0, 0, 1620, ph) + dpv[6:], asp)
+            self.assertEqual(self.frame(q, dth)[1:12], (320, th_h, 0, 0, 320, th_h) + dth[6:], asp)
+        self.assertEqual(self.frame(q, dpv[:10] + (1,))[1:12], dpv[:10] + (1,))
+        self.assertEqual(self.frame(q, self.UHD)[1:12], self.UHD)
+        q = self.rig(flag=1, mov_on=0)                               # OG4K / OG48K: 3:2, right as it is
+        self.assertEqual(self.frame(q, dpv)[1:12], dpv)
+        self.assertEqual(self.frame(q, dth)[1:12], dth)
 
     def test_the_refresh_store_is_done_then_fixed(self):
         """0xC0437264 `stm r2, {r0, r1}` -> bl framestm: the store happens, then the slot (r2 - 0x28, its
