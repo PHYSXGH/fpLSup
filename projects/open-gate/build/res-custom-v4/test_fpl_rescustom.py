@@ -358,7 +358,7 @@ class FplBuildTests(unittest.TestCase):
         import rcd
         d = rcd.decode((self.out / 'RESCUS' / 'UHDC.RCD').read_bytes(), self.img, None)
         self.assertEqual((d['profile'], d['act'], d['aspect'], d['flags'], d['canvas_pb']),
-                         (2061, (3840, 2160), 3, 0, []))
+                         (2061, (3840, 2160), 3, 8, []))         # RFLAG_MOV (UHDC in MOV)
         rec = dict(d['canvas_rec'])
         self.assertEqual((rec[0xF4], rec[0xF8], rec[0x60], rec[0xD0]), (6288, 2174, 1023, 1023))
         # the recording live view (ISSUES.md 2, camera 2026-11-06): a centred window of the recorded
@@ -571,7 +571,7 @@ class FplBuildTests(unittest.TestCase):
         mp = lambda p: word(self.img, C.FPL['mapping'] + 4 * p)
         cv = lambda p, o: word(self.img, cols[o] + 4 * mp(p))
         d = rcd.decode((self.out / 'RESCUS' / 'UHDC.RCD').read_bytes(), self.img, None)
-        got = {p: dict(q) for ps, q, _ in d['standby'] for p in ps}
+        got = {p: dict(q) for ps, q, c in d['standby'] for p in ps if c != 3}     # 3: MOV only
         self.assertEqual(sorted(got), sorted(v for v, _ in F.LV_TWINS))
         k = 3840 / 9552
         for p, q in got.items():
@@ -778,6 +778,7 @@ class MovRig:
         self.put(ent, 3, 101, 3, ent + L.MOVE['KEY'])
         mu.mem_write(ent + L.MOVE['KEY'], b'OG4K29_97FPS'.ljust(16, b'\0'))
         self.put(ent + L.MOVE['ROW'], 0, 2997)
+        self.put(ent + L.MOVE['SKEY'], struct.unpack_from('<I', img, 0xC0CBE804 + 12 - 0xC0000000)[0], 0xC0CBE804)
         self.ent = ent
         for k, v in dict(FLAG=flag, CUR=1, NROWS=1, ROWS=0x2000, MOV_ON=mov_on, MOVN=1, MOVENT=0x2400,
                          PICKOK=1).items():
@@ -1100,9 +1101,10 @@ class MovBootCamera:
                     self.base = self.r(A.UC_ARM_REG_R0)
                 if self.base is not None and addr == ((self.base + facts['uia_apply_off']) & ~1):
                     blk = bytes(mu.mem_read(self.r(A.UC_ARM_REG_R0), self.r(A.UC_ARM_REG_R1)))
-                    if b'OG4K' in blk or b'OG48K' in blk:            # a row's block: slot 2
+                    if b'OG4K' in blk or b'OG48K' in blk or b'UHDC' in blk:   # a row's block: slot 2, 3 ..
                         out = self.r(A.UC_ARM_REG_R2)
-                        mu.mem_write(out, struct.pack('<3I8I2I', 0, 0, 0, 2, *([0] * 7), 1, 0))
+                        self.slots = getattr(self, 'slots', 1) + 1
+                        mu.mem_write(out, struct.pack('<3I8I2I', 0, 0, 0, self.slots, *([0] * 7), 1, 0))
                         return self._ret(0)
                 name = stubs.get(addr)
                 if name:
@@ -1281,6 +1283,220 @@ class FplMovBootTests(unittest.TestCase):
         self.assertEqual([cam.w(PLAY + 4 * i) for i in range(2)], [640, 480])
         self.assertNotIn(REC_H, {a for a, _, _ in cam.journal()})
         self.assertEqual(cam.w(cam.S + self.f['S']['RLOG'] + 12), 3)    # R_FORMAT: as before in MOV
+
+
+
+# ==== UHDC in MOV (2026-12-16: RESCUSTOM_PORT.md "UHDC in MOV") ====================================
+# (rank, pid, UHDC's mode, the stock entry, its stock mode, its key, FHD) -- every UHDC rate
+UHDC_MOV = [(2997, 101, 200, 0xC0CBE804, 155, 'UHD29_97FPS', 0), (2500, 121, 201, 0xC0CBE814, 159, 'UHD25FPS', 0),
+            (2400, 141, 202, 0xC0CBE824, 160, 'UHD24FPS', 0), (2398, 161, 203, 0xC0CBE834, 161, 'UHD23_98FPS', 0),
+            (5994, 181, 196, 0xC0CBE844, 166, 'FHD59_94FPS', 1), (5000, 216, 197, 0xC0CBE854, 167, 'FHD50FPS', 1),
+            (4800, 251, 198, 0xC0CBE864, 168, 'FHD48FPS', 1)]
+UHDC_KEY = {2997: 'UHDC29_97FPS', 2500: 'UHDC25FPS', 2400: 'UHDC24FPS', 2398: 'UHDC23_98FPS',
+            5994: 'UHDC59_94FPS', 5000: 'UHDC50FPS', 4800: 'UHDC48FPS'}
+FHD_ROWS = (0xC0BC1F00, 0xC0BC1F24, 0xC0BC1F48, 0xC0BC1D2C, 0xC0BC1D50, 0xC0BC1D74)   # rate codes 8 / 7 / 6
+
+
+@unittest.skipUnless(IMAGE.exists(), 'needs the fp L image')
+class FplUhdcMovStaticTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.core, cls.f, cls.out = built()
+        cls.img = IMAGE.read_bytes()
+
+    def test_uhdc_mov_section_names_the_firmwares_own_entries(self):
+        """UHDC.RCD: RFLAG_MOV, MINCORE 5; an entry per UHDC rate on the stock entry of that rate (the
+        UHD keys, the FHD ones for 48 / 50 / 59.94), whose mode word -> UHDC's stock mode (capture_modes)
+        is a live word; the FHD bit-rate rows of codes 8 / 7 / 6 (GOP, ALL-I) answer for 3840x2160; no
+        size change, no boot words; CinemaDNG UHDC as before (entries, timing, canvas, crop 248)"""
+        import rcd
+        import ogc_layout as L
+        import fpl_formats as F
+        data = (self.out / 'RESCUS' / 'UHDC.RCD').read_bytes()
+        d = rcd.decode(data, self.img, None)
+        self.assertEqual((d['flags'], struct.unpack_from('<I', data, 0x2C)[0], d['crop100']), (L.RFLAG_MOV, 5, 248))
+        m = d['mov']
+        self.assertEqual(m['entries'], [(r, p, md) for r, p, md, *_ in UHDC_MOV])
+        self.assertEqual({r: md for r, _, md, *_ in UHDC_MOV}, F.ROWS['uhdc']['capture_modes'])
+        self.assertEqual((m['size'], m['boot']), ((3840, 2160, 2160), []))
+        live = {a: (s, v) for a, s, v in m['live']}
+        table = {a: (p, md, key) for a, _, p, md, key in F.mov_table(self.img)}
+        for rank, pid, mode, st, smode, key, _ in UHDC_MOV:
+            self.assertEqual(table[st], (pid, smode, key.encode()), rank)
+            self.assertEqual(live[st + 8], (smode, mode), rank)
+        for r in FHD_ROWS:
+            self.assertEqual(word(self.img, r + 12) in (8, 7, 6), True, hex(r))
+            self.assertEqual((live[r], live[r + 4]), ((1920, 3840), (1080, 2160)), hex(r))
+        self.assertEqual(len(live), 7 + 12)
+        # no FHD row of another rate code, nor any UHD row, moves (stock UHD's sizes stay)
+        self.assertFalse({a for a in live} & set(LIVE_H))
+        old = rcd.decode((ROOT / 'projects/fpl-port/cards/20261216-rescustom-og4kmov-r6/fpSup/RESCUS/UHDC.RCD')
+                         .read_bytes(), self.img, None)
+        for k in ('entries', 'canvas_rec', 'canvas_pb', 'capture_timing', 'bit_depths', 'act', 'aspect', 'modes'):
+            self.assertEqual(d[k], old[k], k)
+        self.assertEqual(d['standby'][:len(old['standby'])], old['standby'])          # UHDC_LV as it was
+
+    def test_uhdc_mov_profiles_are_the_stock_2_48x_crop_step_with_uhdcs_read(self):
+        """each MOV pid UHDC's entries name, with its MOV-only standby pairs, equals the stock MOV UHD
+        2.48x crop step (p119 / 139 / 159 / 179: 1:1 from the read, the 3856x2170 / 3840x2160 frame) but
+        for UHDC's 6288x2174 read and the pid's own +0x30 cadence"""
+        import rcd
+        sys.path.insert(0, str(ROOT / 'projects' / 'fpl-port' / 'tools'))
+        import canvas_compare as C
+        cols = C.columns(self.img, C.FPL['builder'])
+        cv = lambda p: {o: word(self.img, c + 4 * word(self.img, C.FPL['mapping'] + 4 * p)) for o, c in cols.items()}  # noqa: E731
+        d = rcd.decode((self.out / 'RESCUS' / 'UHDC.RCD').read_bytes(), self.img, None)
+        mov = [g for g in d['standby'] if g[2] == 3]
+        pairs = {p: dict(q) for ps, q, _ in mov for p in ps}
+        self.assertEqual(sorted(pairs), sorted(p for _, p, *_ in UHDC_MOV))
+        for _, pid, *_ in UHDC_MOV:
+            got = dict(cv(pid))
+            got.update(pairs[pid])
+            crop = cv(pid + 18 if pid in (101, 121, 141, 161) else 119)
+            diff = {o for o in cols if got[o] != crop[o]}
+            self.assertEqual(diff, {0xF4, 0xF8} | ({0x30} if pid > 161 else set()), pid)
+            self.assertEqual((got[0xF4], got[0xF8], got[0x30]), (6288, 2174, cv(pid)[0x30]), pid)
+        self.assertLessEqual(len(d['standby']), 8)
+
+
+@unittest.skipUnless(IMAGE.exists(), 'needs the fp L image')
+class FplUhdcMovBootTests(FplMovBootTests):
+    """the real Loader v4 and core with UHDC (and OG4K) on the card: UHDC live in MOV at every rate"""
+    test_boot_in_mov_goes_live_with_flag_2_and_the_formats_move_it = None                    # FplMovBootTests' own: run there once
+    test_boot_words_are_claimed_and_put_back = None                    # FplMovBootTests' own: run there once
+    test_mov_rates_canvas_and_pick_after_boot = None                    # FplMovBootTests' own: run there once
+    test_restore_in_mov_needs_a_mov_row = None                    # FplMovBootTests' own: run there once
+    test_a_word_not_stock_keeps_the_row_out_of_mov = None                    # FplMovBootTests' own: run there once
+    def uwords(self, cam):
+        return [cam.w(st + 8) for _, _, _, st, *_ in UHDC_MOV] + [cam.w(r) for r in FHD_ROWS] \
+            + [cam.w(r + 4) for r in FHD_ROWS]
+
+    STOCK = [155, 159, 160, 161, 166, 167, 168] + [1920] * 6 + [1080] * 6
+    LIVE = [200, 201, 202, 203, 196, 197, 198] + [3840] * 6 + [2160] * 6
+
+    def pick(self, cam, key):
+        k, req = 0xC3F30000, 0xC3F31000
+        cam.mu.mem_write(k, key.encode().ljust(16, b'\0'))
+        cam.put(req + 0x48, 100)
+        self.assertEqual(self.fn(cam, 'PICK', 4, k, req), 0)          # always the stock lookup
+        return cam.cstr(k)
+
+    def stock_lookup(self, cam, key):
+        """the firmware's own MOV lookup 0xC043CF88 on crop step 1.00's table, with the key it gets"""
+        slot, desc, k = 0xC3F32000, 0xC3F32100, 0xC3F30000
+        cam.put(slot, desc)
+        cam.mu.mem_write(desc + 0x30, struct.pack('<2I', 0xC0CBE804, 17))
+        cam.mu.mem_write(k, key.encode().ljust(16, b'\0'))
+        return cam.call(0xC043CF88, r0=slot, r1=k)[0]
+
+    def test_uhdc_picks_at_every_rate_get_the_stock_entry_with_uhdcs_mode(self):
+        """UHDC chosen, MOV: live (FLAG 2, 7 MOV entries, 19 words in, the UHD sizes and the settings
+        stock); each rate's key -> the stock entry's key; the firmware's lookup finds its own entry,
+        whose mode is UHDC's for the rate; FHD keys flag the FHD route; a key without an entry (EIS) and
+        CinemaDNG / FHD take everything back; power-off leaves the image's words"""
+        cam = self.boot(1, 'UHDC', ('UHDC.RCD',))
+        self.assertEqual([self.sw(cam, k) for k in ('FLAG', 'CUR', 'MOV_ON', 'MOVN', 'MOV_WHY')], [2, 1, 1, 7, 0])
+        self.assertEqual(self.uwords(cam), self.LIVE)
+        self.assertEqual(self.words(cam), [2160] * 11)                 # OG4K's words: stock
+        self.assertEqual([cam.w(SETTINGS + 4 * i) for i in range(9)], list(SIG))   # settings: stock
+        for rank, pid, mode, st, smode, key, fhd in UHDC_MOV:
+            with self.subTest(rank=rank):
+                self.assertEqual(self.pick(cam, UHDC_KEY[rank]), key)
+                self.assertEqual((self.sw(cam, 'MOV_FHD'), self.sw(cam, 'MOV_ON'), self.sw(cam, 'PICKOK')), (fhd, 1, 1))
+                e = self.stock_lookup(cam, key)
+                self.assertEqual((e, cam.w(e + 4), cam.w(e + 8)), (st, pid, mode))
+        self.assertEqual(self.pick(cam, 'UHDC59_94FPSEIS'), 'UHD59_94FPSEIS')   # no entry: stock, words out
+        self.assertEqual((self.sw(cam, 'MOV_ON'), self.uwords(cam)), (0, self.STOCK))
+        self.assertEqual(self.pick(cam, 'UHDC50FPS'), 'FHD50FPS')
+        self.assertEqual(self.uwords(cam), self.LIVE)
+        self.assertEqual(self.pick(cam, 'UHD25FPS'), 'UHD25FPS')            # a stock key: untouched
+        self.assertEqual(self.uwords(cam), self.LIVE)
+        self.fn(cam, 'FMT', 0, 0)                                           # CinemaDNG
+        self.assertEqual((self.sw(cam, 'FLAG'), self.uwords(cam)), (1, self.STOCK))
+        self.assertEqual(self.pick(cam, 'UHDC25FPS'), 'UHDC25FPS')          # FLAG 1: not ours to answer
+        self.fn(cam, 'FMT', 1, 0)
+        self.assertEqual(self.uwords(cam), self.LIVE)
+        self.fn(cam, 'SEL', 2, 0)                                           # FHD: the row is left
+        self.assertEqual((self.sw(cam, 'FLAG'), self.uwords(cam)), (0, self.STOCK))
+        e = self.stock_lookup(cam, 'UHD25FPS')
+        self.assertEqual((e, cam.w(e + 8)), (0xC0CBE814, 159))             # stock UHD 25p: its own mode
+        cam.power_off()
+        self.assertEqual(self.uwords(cam), self.STOCK)
+
+    def test_uhdc_frame_rules_in_mov_and_cinemadng(self):
+        """in MOV: an FHD-key take's FHD pool copy (1920x1080 fmt 1 x6 bank 1) -> the UHD frame (3840x2160,
+        8294400 B, x6); on a UHD key it stays; the UHD pool copy is never touched (no 2560 rule for
+        UHDC); a 16:9 row's take preview (1920x1080 fmt 0 x4 bank 0) and live view stay stock.
+        CinemaDNG UHDC: its take preview rule (1620x1080 -> 911) as before"""
+        cam = self.boot(1, 'UHDC', ('UHDC.RCD',))
+        out = 0xC3F40000
+        fhd = (1920, 1080, 0, 0, 1920, 1080, 1, 6, 2088960, 1, 1)
+        uhd = (3840, 2160, 0, 0, 3840, 2160, 1, 6, 8294400, 1, 1)
+        prev = (1920, 1080, 0, 0, 1920, 1080, 0, 4, 4177920, 1, 0)
+        lv = (1620, 911, 0, 0, 1620, 911, 3, 4, 2951640, 1, 0)
+
+        def movh(entry):
+            cam.mu.mem_write(out, struct.pack('<12I', 0, *entry))
+            r = self.fn(cam, 'MOVH', 0, out, out + 0x100)                     # MH_FRAME
+            return r, tuple(cam.w(out + 4 + 4 * i) for i in range(11))
+        self.pick(cam, 'UHDC59_94FPS')
+        frm = self.sw(cam, 'MOV_FRM')
+        self.assertEqual(movh(fhd), (3, (3840, 2160, 0, 0, 3840, 2160, 1, 6, 8294400, 1, 1)))
+        self.assertEqual(self.sw(cam, 'MOV_FRM'), frm + 1)
+        self.assertEqual(movh(uhd), (0, uhd))
+        for x in (prev, lv):
+            self.assertEqual(movh(x), (0, x))
+        self.pick(cam, 'UHDC29_97FPS')
+        self.assertEqual(movh(fhd), (0, fhd))                               # a UHD key: FHD copies stay
+        self.assertEqual(movh(uhd), (0, uhd))
+        self.assertEqual(self.sw(cam, 'MOV_FRM'), frm + 1)
+        self.fn(cam, 'FMT', 0, 0)
+        p32 = (1620, 1080, 0, 0, 1620, 1080, 0, 4, 3499200, 1, 0)
+        self.assertEqual(movh(p32)[1][:2], (1620, 911))
+
+    def test_uhdc_canvases_follow_the_format(self):
+        """MOV: each MOV pid gets UHDC's read (1:1, 6288x2174), p51 its live-view window (UHDC_LV);
+        CinemaDNG: the MOV pids stock, UHDC's virtual profile as before"""
+        cam = self.boot(1, 'UHDC', ('UHDC.RCD',))
+        cv = 0xC3F50000
+
+        def canvas(pid):
+            cam.mu.mem_write(cv, bytes(0x108))
+            return self.fn(cam, 'CANVAS', cv, pid), struct.unpack('<66I', cam.mu.mem_read(cv, 0x108))
+        for _, pid, *_ in UHDC_MOV:
+            got, c = canvas(pid)
+            self.assertEqual((got, c[0xF4 // 4], c[0xF8 // 4], c[0x60 // 4], c[0xA4 // 4]), (2, 6288, 2174, 1023, 0), pid)
+        self.assertEqual(canvas(51)[1][0x20 // 4], 772)                       # the crop's live view
+        self.assertEqual(canvas(1)[0], 0)
+        self.fn(cam, 'FMT', 0, 0)
+        self.assertEqual(canvas(121), (0, (0,) * 66))
+        self.assertEqual(canvas(cam.w(cam.S + self.f['S']['POOL']))[0], 1)
+
+    def test_og4k_and_uhdc_on_one_card_hand_over(self):
+        """both MOV rows on the card: OG4K live -> its words (mode 3 on the shared 0xC0CBE80C); choosing
+        UHDC puts OG4K's back first, then UHDC's (200); back to OG4K -> 3 and UHDC's all stock"""
+        cam = self.boot(1, 'OG4K', ('OG4K.RCD', 'UHDC.RCD'))
+        self.assertEqual([self.sw(cam, k) for k in ('FLAG', 'MOVN', 'MOV_WHY')], [2, 8, 0])
+        self.assertEqual((self.words(cam), cam.w(MODE_W)), ([2560] * 11, 3))
+        L = __import__('ogc_layout')
+        rows = cam.S + self.sw(cam, 'ROWS')
+        mrow = {cam.cstr(rows + L.ROW['SIZE'] * r + L.ROW['LABEL']): cam.w(rows + L.ROW['SIZE'] * r + L.ROW['MROW'])
+                for r in range(2)}
+        var = 0xC3F60000
+
+        def choose(label):
+            cam.put(var + 8, mrow[label])
+            self.fn(cam, 'CMT', var)
+            self.fn(cam, 'SEL', 3, 0)
+        choose('UHDC')
+        self.assertEqual((self.sw(cam, 'CUR'), self.sw(cam, 'MOV_ON')), (2, 2))
+        self.assertEqual((self.words(cam), self.uwords(cam)), ([2160] * 11, self.LIVE))
+        self.assertEqual(self.pick(cam, 'UHDC29_97FPS'), 'UHD29_97FPS')
+        choose('OG4K')
+        self.assertEqual((self.words(cam), cam.w(MODE_W)), ([2560] * 11, 3))
+        self.assertEqual(self.uwords(cam)[1:], self.STOCK[1:])
+        self.assertEqual(self.pick(cam, 'OG4K29_97FPS'), 'UHD29_97FPS')
+        self.assertEqual(self.sw(cam, 'MOV_FHD'), 0)
 
 
 if __name__ == '__main__':

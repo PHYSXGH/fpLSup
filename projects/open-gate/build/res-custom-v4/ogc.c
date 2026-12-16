@@ -132,6 +132,8 @@ struct ogc_tab {
 #define MOV_SETTINGS 3272036848u    /* 0xC30751F0 = 0xC3075194 + 0x5C: -> the live movie settings {w, h, ..,
                                        +0x1C w, +0x20 h} (0xC0021B20 / B60; movsize.py)               */
 #define LEVEL51_MAXFS 36864u        /* H.264 level 5.1's macroblocks a frame (levelpatch.py)           */
+#define MOV_TABLE 3234588676u       /* 0xC0CBE804: crop step 1.00's MOV table {3, pid, mode, key*} ..., */
+#define MOV_TABLE_N 17u             /* 17 entries (descriptor +0x30 = {table, 17}: 0xC043DB7C / 88)    */
 #endif
 
 /* og3krestore's result codes (RLOG +0x0C) and LV reload codes (+0x14) */
@@ -1153,7 +1155,12 @@ static u32 mov_pick(u8 *S, u32 key, u32 req)
             SW(S, S_PICKOK) = 1;
             SW(S, S_MOV_HITS)++;
             publish_aspect(S);
-            key_to_stock(key, row + ROW_LABEL, W(row + ROW_STOCK));
+            /* the key of the stock entry the row's entry names (mov_setup: the same pid in the MOV table):
+             * UHD29_97FPS for OG4K; for UHDC also UHD25..23_98FPS and the FHD keys of 59.94 / 50 / 48 */
+            u32 sk = W(e + MOVE_SKEY), n = 0;
+            for (; n < 15 && B8(sk + n); n++) B8(key + n) = B8(sk + n);
+            for (; n < 16; n++) B8(key + n) = 0;
+            SW(S, S_MOV_FHD) = B8(sk) == 'F';
             return 0;
         }
     mov_apply(S, 0);
@@ -1580,8 +1587,9 @@ u32 ogc_movh(u8 *S, u32 kind, u32 a, u32 b)
     if (kind == MH_FRAME) {
         if (!b) return 0;
         u32 w = W(a + 4), h = W(a + 8);
+        /* a row that records at the stock UHD size (UHDC: h_live = h) leaves the UHD pool as it is */
         if (w == W(m + MOVSEC_W) && h == W(m + MOVSEC_H) && W(a + 0x1C) == 1u && W(a + 0x20) == 6u
-            && W(a + 0x2C) == 1u) {
+            && W(a + 0x2C) == 1u && W(m + MOVSEC_HL) != h) {
             u32 hl = W(m + MOVSEC_HL);
             W(a + 8) = hl;
             W(a + 0x18) = hl;
@@ -1589,6 +1597,20 @@ u32 ogc_movh(u8 *S, u32 kind, u32 a, u32 b)
             W(a + 0x20) = W(m + MOVSEC_COUNT);
             SW(S, S_MOV_FRM)++;
             return 1;
+        }
+        /* a UHD-sized take on an FHD key (UHDC 48 / 50 / 59.94; movretarget.py's A001_262 route): the
+         * FHD recording pool copy (1920x1080, fmt 1, x6, bank 1: 0xC2F31298 + 0x18C) gets the row's
+         * frame, {w, h} and w x h bytes -- the UHD entry's shape (+0x134), the same six frames */
+        if (SW(S, S_MOV_FHD) && w == 1920u && h == 1080u && W(a + 0x1C) == 1u && W(a + 0x20) == 6u
+            && W(a + 0x2C) == 1u) {
+            u32 nw = W(m + MOVSEC_W), nh = W(m + MOVSEC_HL);
+            W(a + 4) = nw;
+            W(a + 8) = nh;
+            W(a + 0x14) = nw;
+            W(a + 0x18) = nh;
+            W(a + 0x24) = nw * nh;
+            SW(S, S_MOV_FRM)++;
+            return 3;
         }
         if (W(rowp(S, cur - 1) + ROW_ASPECT) == 2u && ((w == 1620u && h == 911u) || (w == 320u && h == 180u))) {
             u32 nh = w == 1620u ? 1080u : 213u;
@@ -3316,7 +3338,8 @@ static u32 vr_install(u8 *S, u32 block, const struct ogc_tab *t)
  * loader keeps the stock bytes and puts them back at release and power-off).  Then its MOV entries
  * go after S's body: {3, pid, mode, key*} as the firmware's MOV table holds them (0xC0CBE804..), the
  * key the row's label + the rate's token.  A row whose words are not stock or not ours stays as it
- * was in MOV (stock UHD there): S.MOV_WHY = (row << 16) | 1 not stock, 2 no room, 3 not ours. */
+ * was in MOV (stock UHD there): S.MOV_WHY = (row << 16) | 1 not stock, 2 no room, 3 not ours,
+ * 4 an entry whose pid is not in the firmware's MOV table (its key is the one the stock lookup gets). */
 static void mov_setup(u8 *S, const struct sl_svc *svc)
 {
     u32 files = SW(S, S_FOBJ) + FO_FILES, n = 0, at = (SW(S, S_S_END) + 15u) & ~15u;
@@ -3329,6 +3352,11 @@ static void mov_setup(u8 *S, const struct sl_svc *svc)
         u32 nw = W(m + MOVSEC_NLIVE) + W(m + MOVSEC_NBOOT);
         for (u32 i = 0; i < nw && !why; i++) if (W(W(t + 12 * i)) != W(t + 12 * i + 4)) why = 1;
         if (!why && at + MOVE_SIZE * ne > OGC_S_BYTES) why = 2;
+        for (u32 i = 0; i < ne && !why; i++) {          /* each entry's pid: one of the MOV table's */
+            u32 k = 0;
+            while (k < MOV_TABLE_N && W(MOV_TABLE + 16 * k + 4) != W(m + MOVSEC_ENTS + 12 * i + 4)) k++;
+            if (k == MOV_TABLE_N || W(MOV_TABLE + 16 * k) != 3u) why = 4;
+        }
         for (u32 i = 0; i < nw && !why; i++)
             if (svc->claim(svc, W(t + 12 * i), 4, (const void *)(uintptr_t)(t + 12 * i + 4), SL_EXCL) != SL_OK)
                 why = 3;
@@ -3347,6 +3375,10 @@ static void mov_setup(u8 *S, const struct sl_svc *svc)
             W(e + MOVE_KEYPTR) = e + MOVE_KEY;
             W(e + MOVE_ROW) = r;
             W(e + MOVE_RANK) = W(x);
+            u32 k = 0;
+            while (W(MOV_TABLE + 16 * k + 4) != W(x + 4)) k++;      /* found above */
+            W(e + MOVE_STOCK) = MOV_TABLE + 16 * k;
+            W(e + MOVE_SKEY) = W(MOV_TABLE + 16 * k + 12);
         }
         W(row + ROW_MOV) = m;
     }

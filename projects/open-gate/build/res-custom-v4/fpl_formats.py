@@ -294,9 +294,40 @@ UHDC_LV = [([51, 1586, 1621, 1656, 1691, 1726], _uhdc_lv(432), 0),
 # flashed pink (camera, r17); with the stock crop step's fields (p2079: preview 1296x730, +0xA4 42,
 # +0xD8 / +0xE0 1296 / 2190) it froze on a garbage frame (r18) -- those are 8208x4320's, not this
 # read's.  r19: U48K's larger preview, 1616x908 (2.39x).
+# UHDC in MOV (2026-12-16; RESCUSTOM_PORT.md "UHDC in MOV"): 3840x2160 H.264, the stock UHD encode size,
+# at every UHDC rate.  The rule from OG4K's r33: the firmware gets an entry of its own MOV table -- the key
+# goes to the stock lookup as the stock entry's key, and that entry's mode word is UHDC's stock mode for the
+# rate (capture_modes: 196..203, the 1.52x band's 6288x2174 1x1 read) while UHDC is live in MOV.
+#   23.98 .. 29.97: the UHD entries (p101 / p121 / p141 / p161, modes 155 / 159 / 160 / 161 -> 200..203);
+#   48 / 50 / 59.94: no UHD MOV key exists; the FHD ones (p181 / p216 / p251, modes 166..168 -> 196..198),
+#     at the UHD size: the resolution setting is UHD's (the record start's size 3840x2160 from
+#     0xC073F990), so the FHD bit-rate rows of those rates (GOP and ALL-I; settings +0x14 rate codes
+#     8 / 7 / 6) answer for 3840x2160 while live -- movretarget.py's A001_262 route, without its
+#     settings / conversion words (UHD's are already 3840x2160) -- and the core gives the FHD pool copy
+#     the UHD frame (ogc_movh, S.MOV_FHD).
+# The profiles: each entry's pid gets the stock 2.48x crop step's MOV recipe (p119 / p139 / p159 / p179:
+# 1:1, +0xA4 0, scale 1.0, the 3856x2170 / 3840x2160 frame) with UHDC's read, its own +0x30 cadence kept.
+UHDC_MOV_TABLE = {101: 0xC0CBE804, 121: 0xC0CBE814, 141: 0xC0CBE824, 161: 0xC0CBE834,
+                  181: 0xC0CBE844, 216: 0xC0CBE854, 251: 0xC0CBE864}
+UHDC_MOV_ENTRIES = [(2997, 101, 200), (2500, 121, 201), (2400, 141, 202), (2398, 161, 203),
+                    (5994, 181, 196), (5000, 216, 197), (4800, 251, 198)]
+UHDC_MOV_STOCK_MODE = {101: 155, 121: 159, 141: 160, 161: 161, 181: 166, 216: 167, 251: 168}
+MOV_FHD_GOP_ROWS = (0xC0BC1F00, 0xC0BC1F24, 0xC0BC1F48)          # {1920, 1080, 1, rate 8 / 7 / 6, ..}
+MOV_FHD_ALLI_ROWS = (0xC0BC1D2C, 0xC0BC1D50, 0xC0BC1D74)
+UHDC_MOV_LIVE = [(UHDC_MOV_TABLE[p] + 8, UHDC_MOV_STOCK_MODE[p], m) for _, p, m in UHDC_MOV_ENTRIES] \
+    + [w for r in MOV_FHD_GOP_ROWS + MOV_FHD_ALLI_ROWS for w in ((r, 1920, 3840), (r + 4, 1080, 2160))]
+_F1 = _f(1.0)
+UHDC_MOV_READ = [(0x60, OG48K_RESIZE), (0xD0, OG48K_RESIZE), (0xA4, 0), (0xF4, UHDC_READ[0]),
+                 (0xF8, UHDC_READ[1]), (0xFC, _F1), (0x100, _F1), (0x104, _F1)]
+UHDC_MOV_SBY = [([101, 121, 141, 161], UHDC_MOV_READ, L.SBY_COND['mov']),
+                ([181, 216, 251], [(0x0C, 3856), (0x10, 2170), (0x20, 3840), (0x28, 2160), (0xD8, 3856),
+                                   (0xE0, 2170), (0x44, 2)] + UHDC_MOV_READ, L.SBY_COND['mov'])]
+UHDC_MOV = {'entries': UHDC_MOV_ENTRIES, 'size': (3840, 2160, 2160), 'frames': 6,
+            'live': UHDC_MOV_LIVE, 'boot': []}
+
 ROWS['uhdc'] = dict(
     label='UHDC', profile=OG4K_BASE, enum=14,                   # uishare ui/enums.py 'UHDC'
-    stock_value=3, aspect=3, flags=0, video_base=True,
+    stock_value=3, aspect=3, flags=L.RFLAG_MOV, video_base=True, mov=UHDC_MOV,
     donor_timing=(196, 0x05160216, 0x001008C8),                 # hmax 534 | tail 1302, vmax 2248 | x 16
     capture_modes={2398: 203, 2400: 202, 2500: 201, 2997: 200, 4800: 198, 5000: 197, 5994: 196},
     rec=[3856, 2170], act=[3840, 2160], prev_h=0,
@@ -316,10 +347,21 @@ ROWS['uhdc'] = dict(
     # the camera's crop factor while UHDC records: its live view's area is placed by it (9568 / 3856
     # = 2.48, stock's largest UHD crop step; ISSUES.md 2)
     crop100=248,
-    standby=UHDC_LV,
+    standby=UHDC_LV + UHDC_MOV_SBY,
     row_text='UHDC 3840x2160', summary='UHDC',
     bit_depths=(8, 10, 12),
 )
+
+
+def mov_table(image):
+    """crop step 1.00's MOV table: [(address, type, pid, mode, key)] (0xC043DB7C: {0xC0CBE804, 17})"""
+    out = []
+    for i in range(L.MOV_TABLE_N):
+        a = L.MOV_TABLE + 16 * i
+        t, p, m, k = struct.unpack_from('<4I', image, a - 0xC0000000)
+        o = k - 0xC0000000
+        out.append((a, t, p, m, image[o:image.index(b'\0', o)]))
+    return out
 
 
 def check(image, target):
@@ -346,9 +388,18 @@ def check(image, target):
         o = e[3] - 0xC0000000
         if e[:3] != (typ, spid, smode) or image[o:image.index(b'\0', o)] != skey:
             raise ValueError(f'{target}: the stock MOV UHD 29.97 entry is not {MOV_ENTRY_STOCK}')
+        table = mov_table(image)
+        live = {x: (st, v) for x, st, v in mov['live']}
         for rank, epid, mode in mov['entries']:
             if mode not in rows or w(0xC0BF6820 + 4 * epid)[0] == 0xFFFFFFFF:
                 raise ValueError(f'{target}: MOV entry {rank}: p{epid} / mode {mode}')
+            # the stock entry of the same pid (the one the firmware gets) and its token's rate: the entry's
+            # mode goes into it while the row is live, unless it is that mode already
+            st = next((t for t in table if t[2] == epid), None)
+            if st is None or not st[4].endswith(L.RATES[[r[7] for r in L.RATES].index(rank)][1].encode()):
+                raise ValueError(f'{target}: MOV entry {rank}: p{epid} is no stock MOV entry of that rate')
+            if st[3] != mode and live.get(st[0] + 8) != (st[3], mode):
+                raise ValueError(f'{target}: MOV entry {rank}: its stock entry 0x{st[0]:08X} keeps mode {st[3]}')
         for x, st, _ in list(mov['live']) + list(mov['boot']):
             if w(x)[0] != st:
                 raise ValueError(f'{target}: 0x{x:08X} is not {st}')

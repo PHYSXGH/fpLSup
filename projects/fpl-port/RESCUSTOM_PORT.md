@@ -850,3 +850,54 @@ f5f663b2e013016ae51672d6765b387bfe5ffa98fc23e197ac0a8e3bfb805237, W48K.RCD
 2711a32e3b81a9b75d0982561e39cd8ac19e26fdaa95b80dc4a6946ff773d245, the other .RCDs as r37; fp core 7b575c72
 and the fp .RCDs unchanged; test_fpl_rescustom 41/41 (new: the ratio shim; the preview rule at aspect 9;
 both mutation-checked).
+
+## UHDC in MOV (2026-12-16, static + emulated; card r39, not on the camera yet)
+UHDC (3840x2160 cut 1:1 from the 1.52x band) records MOV H.264 at every rate it has in CinemaDNG --
+23.98 / 24 / 25 / 29.97 / 48 / 50 / 59.94 -- at the stock UHD encode size. UHDC.RCD gets RFLAG_MOV and a
+SEC_MOV; CinemaDNG UHDC is unchanged (its entries, timing, canvas, crop 248, LV windows, r37 / r38 preview
+rule).
+- **Entries (r33's rule: the firmware always gets an entry of its own MOV table):** each rate names the stock
+  entry of the same rate by its pid (the core finds it in crop step 1.00's table 0xC0CBE804 x 17 at boot and
+  hands the stock lookup **that entry's key** -- a general form of OG4K's `UHD29_97FPS` rewrite, which it now
+  uses too). 23.98..29.97: the UHD entries (p161 / p141 / p121 / p101); 48 / 50 / 59.94 have no UHD MOV key:
+  the FHD ones (p251 / p216 / p181). Each entry's mode word is a live word: UHDC's own stock modes
+  (capture_modes: 203 / 202 / 201 / 200 and 198 / 197 / 196, the 6288x2174 1x1 band, SIGMA's timing) --
+  no virtual mode in MOV.
+- **Profiles:** standby groups (condition 3, MOV only) make each pid the stock MOV UHD **2.48x crop step**
+  (p119 / p139 / p159 / p179: 1:1, +0xA4 0, scale 1.0, the 3856x2170 / 3840x2160 frame) with UHDC's read,
+  keeping its own +0x30 cadence; the FHD pids also get that frame (and +0x44 2, UHD's). Tested against the
+  image. (So at 23.98..29.97 UHDC MOV is stock MOV Crop Mode at 2.48x on the 1.52x band's read instead of
+  8208x4320.)
+- **48 / 50 / 59.94 at the UHD size** (A001_262's route): the resolution setting stays UHD, so the record
+  start sizes the take 3840x2160 from 0xC073F990 itself; the FHD bit-rate rows of rate codes 8 / 7 / 6 (GOP
+  0xC0BC1F00 / F24 / F48 and ALL-I 0xC0BC1D2C / D50 / D74) answer for 3840x2160 while UHDC is live (no
+  3840-wide row of another height: no assert), and the FHD recording pool copy (1920x1080 fmt 1 x6 bank 1)
+  gets the UHD frame (3840x2160, 8,294,400 B, x6 -- the UHD entry's shape) after an FHD-key pick (S.MOV_FHD).
+- **Not used for UHDC:** OG4K's 2560 words / settings / 2560 pool rule (now skipped when the size does not
+  change), level 6.0 (self-gating: 32,400 macroblocks), playback boot words, the 3:2 preview / LV rules
+  (aspect 2 only); ogc_out stays off in MOV. The shading-centre repair stays armed (self-gating).
+- **Limits raised (fp L):** MOV_MAX_ENT 8, MOV_MAX_LIVE 24 (UHDC: 7 entries, 19 words); S.MOV_FHD 0x5B0;
+  MOVE gets the stock entry / key. OG4K.RCD, the other .RCDs and the fp core / fp .RCDs are unchanged.
+- **Tests:** test_fpl_rescustom 47/47 (new: FplUhdcMovStaticTests 2, FplUhdcMovBootTests 4 -- picks at every
+  rate through S.FN with the real stock lookup finding its own entry with UHDC's mode, EIS / stock keys,
+  CinemaDNG / FHD / power-off restore, the pool rules, the canvases, OG4K <-> UHDC hand-over on one card);
+  9 source mutations, each caught.
+- **Card r39** (`cards/20261216-rescustom-uhdcmov-r1` = r38 with the new core and UHDC.RCD): core sha256
+  b1b7692900c48c6256fe0df07eb57e68ce73e9913f5bf90603916213d5dad473, UHDC.RCD
+  a25e2786c2ff2a901d12029c508e87ca485c6f4efec73d8772d24fa3f34fc509; fp core 7b575c72.
+- **Camera plan:** (1) **UHDC 29.97 GOP first** (UHD key, stock-sized pool, nearest to stock Crop Mode):
+  3840x2160 High@5.1, the 2.5x crop centred, not stretched; live / recording / tap views; S.MOV_WHY 0,
+  MOV_HITS rising, MOV_FRM 0. (2) 25, 24, 23.98. (3) Whether the MOV frame-rate list offers 48 / 50 / 59.94
+  with UHD's resolution (our gates allow it; the firmware's own MOV class is untested); then **59.94** with
+  movwatch on the planner 0xC375E208 at record start (slot 3840x2160 x6 / 8294400 expected, MOV_FRM 1) --
+  watch for a freeze, stripes or a repeated picture (the pool), a slow counter / long stop (r34's symptom),
+  and the clip's frame count (~500 Mpx/s through the ISP, not only the encoder). (4) Stock UHD 23.98..29.97
+  and FHD 48..59.94 MOV with UHDC not chosen; OG4K MOV 29.97; CinemaDNG UHDC 29.97 / 59.94. Open: the
+  H.264 level at 48..59.94 UHD (5.1 like A001_262, 5.2 by the spec), ALL-I, EIS at 48..59.94 (no stock
+  UHD..EIS key: the firmware's own fallback), playback of a 59.94 UHD clip.
+
+**UHDC in MOV on the camera (r39, 2026-12-16):** A001_346..349 UHDC 29.97 / 25 / 24 / 23.98 and **A001_350..352
+48 / 50 / 59.94**: all 3840x2160 at their rates, no gaps / decode errors, real pictures (59.94 and 48 too).
+At 48 / 50 / 59.94 the live view froze with patterns during the take (the camera and the recording did
+not). Regressions A001_353 stock UHD 29.97, A001_354 stock FHD 29.97, A001_355 OG4K MOV 29.97 (3840x2560):
+normal.

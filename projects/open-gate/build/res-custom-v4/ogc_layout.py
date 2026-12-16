@@ -144,7 +144,8 @@ if FPL:
              MOV_LVL=0x594, MOV_FRM=0x598, MOV_LV=0x59C, MOV_SHD=0x5A0,   # the MOV hooks' fixes
              MOV_WHY=0x5A4,    # the MOV set-up at the entry: (row << 16) | why for the first refusal, 0 = ok
              MOV_APPLIES=0x5A8,   # live writes applied / taken down (counted together)
-             FMTOWED=0x5AC)    # 1: the format setter changed FLAG -> recompute the exclusions after it
+             FMTOWED=0x5AC,    # 1: the format setter changed FLAG -> recompute the exclusions after it
+             MOV_FHD=0x5B0)    # 1: the last MOV hit went to an FHD key (UHDC 48 / 50 / 59.94, UHD-sized)
 S_WORDS_INIT = {'FMTLATCH': 0xFFFFFFFF, 'PICKOK': 1}
 
 # ---- a row (one format) -------------------------------------------------------
@@ -269,11 +270,15 @@ SEC_MOV = 15                            # fp L, required (MINCORE 5): the row re
                                         # {nent, nlive, nboot, w, h, h_live, frames, 0}, then nent x {rank, pid,
                                         # mode}, nlive x {addr, stock, live}, nboot x {addr, stock, value}
 MOVSEC = dict(NENT=0x00, NLIVE=0x04, NBOOT=0x08, W=0x0C, H=0x10, HL=0x14, COUNT=0x18, ENTS=0x20)
-MOV_MAX_ENT, MOV_MAX_LIVE, MOV_MAX_BOOT = 4, 16, 8
+MOV_MAX_ENT, MOV_MAX_LIVE, MOV_MAX_BOOT = 8, 24, 8      # UHDC: 7 rates, 19 live words
 MOV_ADDR_LO, MOV_ADDR_HI = 0xC0000000, 0xC3000000     # the words a MOV section may name (the image's data)
 # a MOV picker entry in S (MOVENT): the firmware reads {3, pid, mode, key*} (the type-3 MOV entries,
 # 0xC0CBE804..); the key, its row and its rate follow
-MOVE = dict(FIVE=0x00, PID=0x04, MODE=0x08, KEYPTR=0x0C, KEY=0x10, ROW=0x20, RANK=0x24, SIZE=0x30)
+MOVE = dict(FIVE=0x00, PID=0x04, MODE=0x08, KEYPTR=0x0C, KEY=0x10, ROW=0x20, RANK=0x24,
+            SKEY=0x28,        # the stock entry's key (the firmware's MOV table entry of the same pid)
+            STOCK=0x2C,       # ... and the entry itself
+            SIZE=0x30)
+MOV_TABLE, MOV_TABLE_N = 0xC0CBE804, 17   # crop step 1.00's MOV table (descriptor +0x30, set at 0xC043DB7C)
 FMT_MOV = 1                             # the recording format setter's MOV (fp: camera; fp L: the same setter)
 MH_FRAME, MH_LEVEL, MH_SHADE = 0, 1, 2  # ogc_movh's kinds (the MOV recording hooks)
 BIT_DEPTHS = (8, 10, 12)                 # native menu order, not a storage policy

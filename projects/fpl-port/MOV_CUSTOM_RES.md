@@ -518,3 +518,19 @@ buffer into a 16:9 rectangle.
 (correlation 0.98; a 16:9 centre crop 0.85). framepatch.py with one more rule -- that copy (fmt 0, count 4,
 bank 0) gets 1620 columns, as live view's 1620x1080 -- on top of r35 (the core's frame hooks parked): the
 normal view stays 3:2, the tap view stays 3:2, no artifacts. In the core as card r36 (RESCUSTOM_PORT.md).
+
+## MOV wider than 3840 (2026-12-16, camera, RAM)
+
+The pipeline is chosen by the movie size's token: the resolution-name function 0xC0437D60 compares the
+sizes with the pairs at 0xC0BF60BC {4096x2160 "DCI4K", 3840x2160 "UHD", 1280x720 "HD"}, anything else
+is "FHD" -> the FHD key / entry (0xC0CBE874 {3, p286, mode 170}) / profile / pool (RES-Custom's boot
+write turns the DCI pair into 3840x2560, so 4096x2160 fell to FHD). With the UHD pair set to the new
+size (fullwidth.py), movretarget.py for the encoder / settings / bit-rate row and framepatch.py's pool
+rule with a width (`install H N 0 W`):
+- **A001_344** 4096x2160 from p101's stock canvas: real picture, 29.97, no errors; the picture fills
+  3840 columns (the canvas' raster / picture), the last 256 a repeated slice.
+- **4784x3184** on mode 3, p101 at 1:1, 3 frames: froze at record start, no file.
+- **A001_345** 4784x2160 on mode 155, p101 at 1:1, 4 frames: the file is **688x2160** -- the encoder
+  keeps the width as macroblocks - 1 in 8 bits: 299 - 1 = 298 -> 42 -> 43 MB = 688. **4096 is the
+  encoder's maximum width** (256 MB). Full-width 4784 MOV is impossible; OG48K / U48K / W48K in MOV
+  could be at most 4096 wide (the user: not pursued).

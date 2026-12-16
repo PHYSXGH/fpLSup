@@ -1,5 +1,5 @@
 """Give a tall MOV picture tall encoder frames without touching the pool table (RAM only).
-install [H [N [LV]]] | height H [N] | lv 0|1 | log | remove | show
+install [H [N [LV [W [MWxMH]]]]] | height H [N] | lv 0|1 | log | remove | show
 
     FPSUP_CAMERA=fpl PYTHONPATH=fpSup/fp_usb_shell python3 framepatch.py install 2560
 
@@ -42,7 +42,7 @@ def asm(src, base):
 RING = 16                              # log records: {caller, entry, h before, h after}
 
 
-def stub(base, h=0, count=0, lv=0):
+def stub(base, h=0, count=0, lv=0, wid=0, mw=3840, mh=2160):
     """The stub, then its data: +0 H (0 = log only), +4 call count, +8 RING x 4 words, then N (the
     copy's frame count when H applies; 0 = keep), then LV (non-zero: live view's 1620x911 output
     copy gets 1080 rows and the 320x180 one 213 -- RES-Custom's ogc_out for 3:2 rows; the recording's
@@ -92,11 +92,11 @@ def stub(base, h=0, count=0, lv=0):
         ldr ip, ={1920}
         cmp r2, ip
         beq recpv
-        ldr ip, ={3840}
+        ldr ip, [r4, #{20 + 16 * RING}]
         cmp r2, ip
         bne done
         ldr r2, [r0, #8]
-        ldr ip, ={2160}
+        ldr ip, [r4, #{24 + 16 * RING}]
         cmp r2, ip
         bne done
         ldr r2, [r0, #0x1c]
@@ -113,7 +113,11 @@ def stub(base, h=0, count=0, lv=0):
         beq done
         str r1, [r0, #8]
         str r1, [r0, #0x18]
-        ldr ip, ={3840}
+        ldr ip, [r4, #{16 + 16 * RING}]
+        cmp ip, #0
+        ldreq ip, ={3840}
+        strne ip, [r0, #4]
+        strne ip, [r0, #0x14]
         mul r2, r1, ip
         str r2, [r0, #0x24]
         str r1, [r3, #12]
@@ -208,7 +212,7 @@ def stub(base, h=0, count=0, lv=0):
     n = len(asm(src(0xC0700000), base))
     code = asm(src(base + 4 * n), base)
     assert len(code) == n
-    return code + [h, 0] + [0] * (4 * RING) + [count, lv]
+    return code + [h, 0] + [0] * (4 * RING) + [count, lv, wid, mw, mh]
 
 
 def bl_word(site, target):
@@ -219,7 +223,7 @@ def bl_word(site, target):
 
 def data_at():
     base = json.load(open(STATE))['stub']
-    return base + 4 * (len(stub(base)) - 4 - 4 * RING)
+    return base + 4 * (len(stub(base)) - 7 - 4 * RING)
 
 
 def words(base=None):
@@ -270,17 +274,19 @@ def main():
     h = int(sys.argv[2]) if len(sys.argv) > 2 else 0
     cnt = int(sys.argv[3]) if len(sys.argv) > 3 else 0
     lv = int(sys.argv[4]) if len(sys.argv) > 4 else 0
+    wid = int(sys.argv[5]) if len(sys.argv) > 5 else 0
+    mw, mh = (int(x) for x in sys.argv[6].split('x')) if len(sys.argv) > 6 else (3840, 2160)
     n = len(stub(0xC0700000))
     base = cave.claim(f'framepatch2_{n}', 4 * n)
     assert base % 4 == 0
-    for i, x in enumerate(stub(base, h, cnt, lv)):
+    for i, x in enumerate(stub(base, h, cnt, lv, wid, mw, mh)):
         setw(base + 4 * i, x)
     flush()
     for x, _, p in words(base):
         setw(x, p)
     flush()
     json.dump({'stub': base}, open(STATE, 'w'))
-    print(f'installed: stub {base:#x} ({n} words), H {h} N {cnt} LV {lv}; sites', [hex(rd(x)[0]) for x, _, _ in sites])
+    print(f'installed: stub {base:#x} ({n} words), H {h} N {cnt} LV {lv} W {wid or 3840} on {mw}x{mh}; sites', [hex(rd(x)[0]) for x, _, _ in sites])
 
 
 if __name__ == '__main__':
