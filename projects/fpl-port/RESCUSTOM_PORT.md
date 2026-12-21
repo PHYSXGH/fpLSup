@@ -955,3 +955,59 @@ cannot follow it at more than ~30/s.
 Outcome: 48 / 50 / 59.94 record correctly with a frozen live view during the take; a running live view would
 need a second, smaller picture the pipeline does not produce on any stock route. Probes: dispcount.py,
 dispframe.py, disppaths.py, planeswap.py, uhdcdisp.py; framepatch.py (`keep`, MWxMH, LV 2/3, width).
+- Display mode 2 (the firmware's every-other-frame display path, 2026-12-21): writing *0xC31DD8F0 = 2 mid-take
+  froze the whole camera at once. dispmode.py (hook of the bl 0xC01D4568 at 0xC01CE894, the image-path set-up:
+  at the UHDC take -- slot kind 0, not 0x2A, since UHDC's MOV profile has +0xA4 0 -- the firmware's own
+  function called with (0x18, 1) -> mode 2): the screen alternated about once a second between the last
+  live-view frame and pink noise, then the camera froze completely (USB gone). Static reading (dispmode.py's
+  notes): in any mode other than 0 the pipeline job 0xC01C8238 points the ISP write channel at the display ring
+  (display object +0x6A8..), which the allocator 0xC01CEBA8 builds only for kinds 0x18 / 0x29 (6 x w*h*2 B
+  plus a w*h*4 work buffer); the display task then converts ring frames into layer 0 -- the encoder's input.
+  For this take the ring was never built and the encoder lost its frames; building it at 3840x2160 would need
+  ~133 MB and would still feed the encoder converted frames. Mode 2 is not a display-only switch.
+- Stock FHD 119.88 vs UHDC 59.94 (2026-12-21, dispcount.py / upcount.py): during a 119.88 take the whole
+  live-view chain rests (task R2V dormant; the builder task MANAGER 0xC01BF068 waits on the job-done semaphore
+  *0xC2F233DC, signalled at the end of the per-frame pipeline job 0xC01C6B70 / 0xC01C6D7A; S2R / tasks B, C idle)
+  while the sync interrupt 0x79 (0xC0121D18) runs at 120/s and signals sem *0xC2F23478 unconditionally; display
+  layer 0 = the encoder's 1920x1080 x6 and the screen moves (display hardware alone). Neither the image-path
+  kind (p566's 15; tried on UHDC: no change) nor *0xC31DDCE8 (0 at 119.88) is the 119.88 switch. Parking the
+  chain in a UHDC 59.94 take (*0xC31DDCE8 = 2 -> the builder waits on sem *0xC2F2348C): every chain stage
+  60/s -> 0/s, the screen still frozen; the stop was clean. So with the software chain out of the way the
+  display hardware shows 1920x1080 at 120 fps and 3840x2160 at 30 fps, but not 3840x2160 at 60 fps.
+  Probes: upcount.py (10 sites: sync IRQ, builder, master, send), dispmode.py.
+- Last combination (2026-12-21): planeswap.py mode 3 (layer 0 = the encoder's buffers as a 1920x1080 plane) and
+  the chain parked (*0xC31DDCE8 = 2) in a UHDC 59.94 take: screen still frozen. No firmware-level lever left
+  for a running live view at 3840x2160 above 30 fps.
+- With the chain parked the display does refresh a 1-2 px column at the left edge (the user, plane-swap mode 3
+  + parked); the rest stays frozen. The display record (box 6272x2164, window 3840x2160 @1216) is not rebuilt
+  while the chain is parked. readcrop.py (UHDC's FHD-route group read +0xF4 6288 -> 3856, applied before the
+  take): the image path read became 3856x2174 but the display box stayed 6272 (it comes from another read
+  source), live view unchanged; with the chain parked the screen stayed frozen.
+- Display controller, measured (2026-12-21, vddcount.py: display VD IRQ 0x7A 0xC012CB78 sampler, VDD task
+  0xC012CC88 only paces the live-view tasks): the LCD during a take is fed by the display controller
+  (0x30190000) linked in hardware to the ISP writer (unit 4 kind nibble C -> E in 0x301902C0). FHD 119.88:
+  VD ~260/s, scan-out index 0x30192000[4:0] 0..5 one step per VD, link 0x30220074 / 0x30220210 = 0x056821A0.
+  UHDC 59.94: VD ~14/s, index every second VD and sometimes backwards, link registers 0x5 / 0x3, all other
+  display registers identical. 1920x1080x120 and 3840x2160x30 are both 249 Mpx/s (both work); UHDC 59.94 is
+  498 Mpx/s: the writer -> display link stalls. The box-geometry fields (slot +0x44/+0x48, override settings
+  +0x33C/+0x340) are not rebuilt during a take. Probe: vddcount.py.
+- The LCD is display unit 3 (0x30190140..; +A0 (out_w-1)|x<<16, +A4 out_h|y<<16, +A8/+AC h/v step
+  src*1024/out, +80 source pitch in words; sole writer 0xC00E4950 from the layer set-up 0xC00DBCD8, called via
+  0xC00E64D0). unitlock.py: during a UHDC take all unit-3 writes happen around record start (live view's 1620
+  config, then the take's 3840); mid-take the unit holds the take's config steady and its scan-out index
+  advances -- still frozen (1-2 px live column at the left). In kind E (line-synced to the ISP writer, 0x30190068
+  0x00320032) the unit evidently can't fetch 3840-px lines at the writer's 59.94 line rate. Switching unit 3 to
+  kind C mid-take (linktest.py kindc: 0x301902C0 bits 19:16 E -> C, 0x30190068 -> 0x00100001) made the screen
+  update ("active garbage"): in kind C the unit reads its own buffer table (0x30190190.. = live view's 1620x911
+  buffers) with live view's config. Next: kind C fed with the encoder's six buffers and the 3840 config.
+- Kind experiments on unit 3 mid-take (2026-12-21, kindcfeed.py and plain writes; a kind change makes the
+  firmware re-apply live view's set-up -- slots 0x02600400.., +A8 0x654, +80 0x32A, 0x30190038 0x8700CF --
+  so slots / geometry are re-written after it; then they hold):
+  kind C + encoder slots + every-second-line geometry (pitch 0xF00, +AC 0x10000780, +A8 0x10000F00): mosaic
+  with occasional flashes of the real image (the user: likely timing -- kind C follows another writer's
+  index); kind C + full geometry (pitch 0x780, A8/AC 0xF00), also with 0x30190038 = 0x8700F3: static
+  green/pink vertical lines; kind D + encoder slots + take geometry: static turquoise vertical lines; kind E
+  + every-second-line geometry: frozen static lines. The kind-E take state vs live view's kind-C state differ
+  only in kind, linesync, slots, pitch, A8/AC and 0x30190038. Next: kind C + half geometry + mode 3 fixed slot
+  (timing test), then the encoder writer's index for kind C. Probes: linktest.py, unitlock.py, kindcfeed.py,
+  readcrop.py, dispmode.py, upcount.py, vddcount.py.
