@@ -1,0 +1,3767 @@
+{
+ "product": "fpSup res-custom, the multi-format OpenGate core and its data files (Loader v4)",
+ "card": {
+  "\\\\fpSup\\\\RES-Custom_v0.1.5.BIN": "RES-Custom_v0.1.5.BIN",
+  "\\\\fpSup\\\\RESCUS\\\\OG4K.RCD": "RESCUS/OG4K.RCD",
+  "\\\\fpSup\\\\RESCUS\\\\OG48K.RCD": "RESCUS/OG48K.RCD",
+  "\\\\fpSup\\\\RESCUS\\\\W48K.RCD": "RESCUS/W48K.RCD",
+  "\\\\fpSup\\\\RESCUS\\\\U48K.RCD": "RESCUS/U48K.RCD",
+  "\\\\fpSup\\\\RESCUS\\\\UHDC.RCD": "RESCUS/UHDC.RCD"
+ },
+ "files": {
+  "RES-Custom_v0.1.5.BIN": {
+   "sha256": "34035c2d88ac71c428c972820ff54b46454a09fb0e0de75acd9eba33652da659",
+   "bytes": 329984,
+   "facts": {
+    "file": "RES-Custom_v0.1.5.BIN",
+    "label": "RCUS",
+    "block": 826112,
+    "entry": 19649,
+    "layout0": "0xC0730000",
+    "cfg_off": 48,
+    "cfg_bytes": 96,
+    "s_coord": "0xC0731800",
+    "text": 55890,
+    "pairs_rewritten": 145,
+    "uia_apply_off": 30735,
+    "virtual_dispatch_off": 16789,
+    "files_button_off": 53431,
+    "hooks": [
+     {
+      "site": "0xC00F8440",
+      "to": "0xC0730000",
+      "kind": 2,
+      "next": "0xC0731C00",
+      "replay": "0xC0730058"
+     },
+     {
+      "site": "0xC03A535C",
+      "to": "0xC0730068",
+      "kind": 1,
+      "next": "0xC0731C04",
+      "replay": "0x00000000"
+     },
+     {
+      "site": "0xC0059658",
+      "to": "0xC07305F4",
+      "kind": 0,
+      "next": "0xC0731C08",
+      "replay": "0xC073065C"
+     },
+     {
+      "site": "0xC0059490",
+      "to": "0xC073066C",
+      "kind": 0,
+      "next": "0xC0731C0C",
+      "replay": "0xC07306D4"
+     },
+     {
+      "site": "0xC0439934",
+      "to": "0xC07306E4",
+      "kind": 1,
+      "next": "0xC0731C10",
+      "replay": "0xC0730724"
+     },
+     {
+      "site": "0xC0439924",
+      "to": "0xC073072C",
+      "kind": 1,
+      "next": "0xC0731C14",
+      "replay": "0xC073077C"
+     },
+     {
+      "site": "0xC0437D60",
+      "to": "0xC0730784",
+      "kind": 0,
+      "next": "0xC0731C18",
+      "replay": "0xC07307C8"
+     },
+     {
+      "site": "0xC030AF38",
+      "to": "0xC07307D8",
+      "kind": 0,
+      "next": "0xC0731C1C",
+      "replay": "0xC073080C"
+     },
+     {
+      "site": "0xC030AF84",
+      "to": "0xC073081C",
+      "kind": 0,
+      "next": "0xC0731C20",
+      "replay": "0xC0730850"
+     },
+     {
+      "site": "0xC04380B0",
+      "to": "0xC0730920",
+      "kind": 0,
+      "next": "0xC0731C24",
+      "replay": "0xC0730974"
+     },
+     {
+      "site": "0xC03A6FF0",
+      "to": "0xC0730984",
+      "kind": 0,
+      "next": "0xC0731C28",
+      "replay": "0xC07309AC"
+     },
+     {
+      "site": "0xC0324CB8",
+      "to": "0xC07309BC",
+      "kind": 0,
+      "next": "0xC0731C2C",
+      "replay": "0xC0730A38"
+     },
+     {
+      "site": "0xC0324C50",
+      "to": "0xC0730A48",
+      "kind": 0,
+      "next": "0xC0731C30",
+      "replay": "0xC0730AC4"
+     },
+     {
+      "site": "0xC0324FA8",
+      "to": "0xC0730AD4",
+      "kind": 0,
+      "next": "0xC0731C34",
+      "replay": "0xC0730B50"
+     },
+     {
+      "site": "0xC0325078",
+      "to": "0xC0730B60",
+      "kind": 0,
+      "next": "0xC0731C38",
+      "replay": "0xC0730BDC"
+     },
+     {
+      "site": "0xC0325010",
+      "to": "0xC0730BEC",
+      "kind": 0,
+      "next": "0xC0731C3C",
+      "replay": "0xC0730C68"
+     },
+     {
+      "site": "0xC0324D18",
+      "to": "0xC0730C78",
+      "kind": 0,
+      "next": "0xC0731C40",
+      "replay": "0xC0730CF4"
+     },
+     {
+      "site": "0xC032C5F0",
+      "to": "0xC0730D04",
+      "kind": 0,
+      "next": "0xC0731C44",
+      "replay": "0xC0730D80"
+     },
+     {
+      "site": "0xC03240B8",
+      "to": "0xC0730D90",
+      "kind": 0,
+      "next": "0xC0731C48",
+      "replay": "0xC0730E0C"
+     },
+     {
+      "site": "0xC0205FB4",
+      "to": "0xC0730EF8",
+      "kind": 1,
+      "next": "0xC0731C4C",
+      "replay": "0x00000000"
+     },
+     {
+      "site": "0xC02157D4",
+      "to": "0xC0730F3C",
+      "kind": 1,
+      "next": "0xC0731C50",
+      "replay": "0x00000000"
+     },
+     {
+      "site": "0xC0215F48",
+      "to": "0xC0730F80",
+      "kind": 1,
+      "next": "0xC0731C54",
+      "replay": "0x00000000"
+     },
+     {
+      "site": "0xC03AA780",
+      "to": "0xC0730FC4",
+      "kind": 1,
+      "next": "0xC0731C58",
+      "replay": "0x00000000"
+     },
+     {
+      "site": "0xC05767B8",
+      "to": "0xC07310F4",
+      "kind": 0,
+      "next": "0xC0731C5C",
+      "replay": "0xC0731130"
+     },
+     {
+      "site": "0xC057E5E8",
+      "to": "0xC0731140",
+      "kind": 0,
+      "next": "0xC0731C60",
+      "replay": "0xC073117C"
+     },
+     {
+      "site": "0xC00862D4",
+      "to": "0xC0731294",
+      "kind": 1,
+      "next": "0xC0731C64",
+      "replay": "0x00000000"
+     },
+     {
+      "site": "0xC031ED50",
+      "to": "0xC0731008",
+      "kind": 0,
+      "next": "0xC0731C68",
+      "replay": "0xC073104C"
+     },
+     {
+      "site": "0xC031EDF0",
+      "to": "0xC073105C",
+      "kind": 0,
+      "next": "0xC0731C6C",
+      "replay": "0xC07310A4"
+     },
+     {
+      "site": "0xC031F778",
+      "to": "0xC07310B4",
+      "kind": 1,
+      "next": "0xC0731C70",
+      "replay": "0x00000000"
+     },
+     {
+      "site": "0xC05E25E0",
+      "to": "0xC07312D4",
+      "kind": 2,
+      "next": "0xC0731C74",
+      "replay": "0xC0731300"
+     },
+     {
+      "site": "0xC05D52D0",
+      "to": "0xC0731310",
+      "kind": 2,
+      "next": "0xC0731C78",
+      "replay": "0xC073133C"
+     },
+     {
+      "site": "0xC05E46B8",
+      "to": "0xC073134C",
+      "kind": 2,
+      "next": "0xC0731C7C",
+      "replay": "0xC073137C"
+     },
+     {
+      "site": "0xC049D9E8",
+      "to": "0xC0731390",
+      "kind": 0,
+      "next": "0xC0731C80",
+      "replay": "0xC07313DC"
+     },
+     {
+      "site": "0xC00A5ABC",
+      "to": "0xC07313F0",
+      "kind": 0,
+      "next": "0xC0731C84",
+      "replay": "0xC0731434"
+     },
+     {
+      "site": "0xC00A4DBC",
+      "to": "0xC073143C",
+      "kind": 0,
+      "next": "0xC0731C88",
+      "replay": "0xC0731480"
+     },
+     {
+      "site": "0xC049D47C",
+      "to": "0xC0731490",
+      "kind": 0,
+      "next": "0xC0731C8C",
+      "replay": "0xC07314D4"
+     },
+     {
+      "site": "0xC043B8E8",
+      "to": "0xC0731584",
+      "kind": 0,
+      "next": "0xC0731C90",
+      "replay": "0xC07315CC"
+     },
+     {
+      "site": "0xC0576810",
+      "to": "0xC073118C",
+      "kind": 0,
+      "next": "0xC0731C94",
+      "replay": "0xC0731200"
+     },
+     {
+      "site": "0xC057E2D0",
+      "to": "0xC0731210",
+      "kind": 0,
+      "next": "0xC0731C98",
+      "replay": "0xC0731284"
+     },
+     {
+      "site": "0xC007CC2C",
+      "to": "0xC07315D8",
+      "kind": 1,
+      "next": "0xC0731C9C",
+      "replay": "0x00000000"
+     },
+     {
+      "site": "0xC054FB3C",
+      "to": "0xC0731630",
+      "kind": 1,
+      "next": "0xC0731CA0",
+      "replay": "0x00000000"
+     },
+     {
+      "site": "0xC009CD34",
+      "to": "0xC0731688",
+      "kind": 0,
+      "next": "0xC0731CA4",
+      "replay": "0xC07316DC"
+     },
+     {
+      "site": "0xC05505C8",
+      "to": "0xC07316EC",
+      "kind": 1,
+      "next": "0xC0731CA8",
+      "replay": "0x00000000"
+     },
+     {
+      "site": "0xC052A3B4",
+      "to": "0xC0731730",
+      "kind": 0,
+      "next": "0xC0731CAC",
+      "replay": "0xC0731778"
+     },
+     {
+      "site": "0xC02DF048",
+      "to": "0xC0730860",
+      "kind": 0,
+      "next": "0xC0731CB0",
+      "replay": "0xC0730908"
+     },
+     {
+      "site": "0xC0560734",
+      "to": "0xC073017C",
+      "kind": 1,
+      "next": "0xC0731CB4",
+      "replay": "0x00000000"
+     },
+     {
+      "site": "0xC032DEC0",
+      "to": "0xC07300F4",
+      "kind": 1,
+      "next": "0xC0731CB8",
+      "replay": "0xC073012C"
+     },
+     {
+      "site": "0xC032DF40",
+      "to": "0xC0730138",
+      "kind": 1,
+      "next": "0xC0731CBC",
+      "replay": "0xC0730170"
+     },
+     {
+      "site": "0xC00C6378",
+      "to": "0xC07300A4",
+      "kind": 0,
+      "next": "0xC0731CC0",
+      "replay": "0xC07300E4"
+     },
+     {
+      "site": "0xC049D644",
+      "to": "0xC07314E4",
+      "kind": 0,
+      "next": "0xC0731CC4",
+      "replay": "0xC0731528"
+     },
+     {
+      "site": "0xC00A45D4",
+      "to": "0xC0731530",
+      "kind": 0,
+      "next": "0xC0731CC8",
+      "replay": "0xC0731574"
+     },
+     {
+      "site": "0xC032C658",
+      "to": "0xC0730E6C",
+      "kind": 0,
+      "next": "0xC0731CD8",
+      "replay": "0xC0730E78"
+     },
+     {
+      "site": "0xC032C6C0",
+      "to": "0xC0730E88",
+      "kind": 0,
+      "next": "0xC0731CDC",
+      "replay": "0xC0730E94"
+     },
+     {
+      "site": "0xC032C728",
+      "to": "0xC0730EA4",
+      "kind": 0,
+      "next": "0xC0731CE0",
+      "replay": "0xC0730EB0"
+     },
+     {
+      "site": "0xC0598788",
+      "to": "0xC0730EC0",
+      "kind": 0,
+      "next": "0xC0731CE4",
+      "replay": "0xC0730EE8"
+     },
+     {
+      "site": "0xC043BC98",
+      "to": "0xC0730300",
+      "kind": 1,
+      "next": "0xC0731CE8",
+      "replay": "0x00000000"
+     },
+     {
+      "site": "0xC043BC2C",
+      "to": "0xC0730358",
+      "kind": 1,
+      "next": "0xC0731CEC",
+      "replay": "0x00000000"
+     },
+     {
+      "site": "0xC0436AB4",
+      "to": "0xC07303B0",
+      "kind": 1,
+      "next": "0xC0731CF0",
+      "replay": "0x00000000"
+     },
+     {
+      "site": "0xC0437038",
+      "to": "0xC07303F4",
+      "kind": 1,
+      "next": "0xC0731CF4",
+      "replay": "0x00000000"
+     },
+     {
+      "site": "0xC0437060",
+      "to": "0xC0730438",
+      "kind": 1,
+      "next": "0xC0731CF8",
+      "replay": "0x00000000"
+     },
+     {
+      "site": "0xC0437080",
+      "to": "0xC073047C",
+      "kind": 1,
+      "next": "0xC0731CFC",
+      "replay": "0x00000000"
+     },
+     {
+      "site": "0xC04370CC",
+      "to": "0xC07304C0",
+      "kind": 1,
+      "next": "0xC0731D00",
+      "replay": "0x00000000"
+     },
+     {
+      "site": "0xC0437264",
+      "to": "0xC0730504",
+      "kind": 1,
+      "next": "0xC0731D04",
+      "replay": "0xC073054C"
+     },
+     {
+      "site": "0xC071D890",
+      "to": "0xC0730550",
+      "kind": 2,
+      "next": "0xC0731D08",
+      "replay": "0xC073059C"
+     },
+     {
+      "site": "0xC02BE0C0",
+      "to": "0xC07305A8",
+      "kind": 1,
+      "next": "0xC0731D0C",
+      "replay": "0xC07305E8"
+     },
+     {
+      "site": "0xC043BAB0",
+      "to": "0xC07301F8",
+      "kind": 1,
+      "next": "0xC0731CCC",
+      "replay": "0x00000000"
+     },
+     {
+      "site": "0xC043BAE4",
+      "to": "0xC0730250",
+      "kind": 1,
+      "next": "0xC0731CD0",
+      "replay": "0x00000000"
+     },
+     {
+      "site": "0xC043BB10",
+      "to": "0xC07302A8",
+      "kind": 1,
+      "next": "0xC0731CD4",
+      "replay": "0x00000000"
+     }
+    ],
+    "hook_names": {
+     "0xC00FBB90": "hdrcopy",
+     "0xC03A5144": "bulk",
+     "0xC005C020": "setter",
+     "0xC005BE58": "fmtset",
+     "0xC043A19C": "canvas",
+     "0xC043A18C": "vpro",
+     "0xC0437B48": "name",
+     "0xC0306EA0": "aspect",
+     "0xC0306EEC": "aspect2",
+     "0xC0437E98": "out",
+     "0xC03A6DD8": "gs",
+     "0xC0320BA0": "lk_tim",
+     "0xC0320B38": "lk_meta",
+     "0xC0320E90": "lk_r28",
+     "0xC0320F60": "lk_r38",
+     "0xC0320EF8": "lk_r14",
+     "0xC0320C00": "lk_r68",
+     "0xC0326DB8": "lk_reg",
+     "0xC031FFA0": "lk_r10",
+     "0xC02092CC": "fps1",
+     "0xC0218AEC": "fps2",
+     "0xC0219260": "fps3",
+     "0xC03AA568": "fps4",
+     "0xC057A6A0": "cmt_set",
+     "0xC05824D0": "cmt_qs",
+     "0xC0088C60": "save",
+     "0xC031AC38": "ac38",
+     "0xC031ACD8": "acd8",
+     "0xC031B660": "zg",
+     "0xC05E6400": "qsrec",
+     "0xC05D90F0": "qslay",
+     "0xC05E84D8": "qsload",
+     "0xC04A1788": "cropst",
+     "0xC00A93BC": "cropeff",
+     "0xC00A87E4": "frmax",
+     "0xC04A121C": "frclass",
+     "0xC043B6A4": "mag",
+     "0xC057A6F8": "rcmt1",
+     "0xC05821B8": "rcmt2",
+     "0xC007F5B4": "tvmin",
+     "0xC0553CDC": "tvmin2",
+     "0xC00A075C": "tvdisp",
+     "0xC0554768": "anglist",
+     "0xC052DCFC": "angtv",
+     "0xC02DAFA0": "ratio",
+     "0xC056461C": "vrcgui",
+     "0xC032DDF0": "binkernel1",
+     "0xC032DE70": "binkernel2",
+     "0xC00C9BD0": "recrate",
+     "0xC04A13E4": "bitclass",
+     "0xC00A7FFC": "bitnorm",
+     "0xC043BAB0": "pick8",
+     "0xC043BAE4": "pick10",
+     "0xC043BB10": "pick12",
+     "0xC032C658": "lk_x3c",
+     "0xC032C6C0": "lk_x5c",
+     "0xC032C728": "lk_x0c",
+     "0xC0598788": "lvpub",
+     "0xC043BC98": "movpick",
+     "0xC043BC2C": "movpick_eis",
+     "0xC0436AB4": "frame1",
+     "0xC0437038": "frame2",
+     "0xC0437060": "frame3",
+     "0xC0437080": "frame4",
+     "0xC04370CC": "frame5",
+     "0xC0437264": "framestm",
+     "0xC071D890": "level",
+     "0xC02BE0C0": "shade"
+    },
+    "claims": [
+     {
+      "address": "0xC00F8440",
+      "bytes": 4,
+      "kind": 1
+     },
+     {
+      "address": "0xC03A535C",
+      "bytes": 4,
+      "kind": 1
+     },
+     {
+      "address": "0xC0059658",
+      "bytes": 4,
+      "kind": 1
+     },
+     {
+      "address": "0xC0059490",
+      "bytes": 4,
+      "kind": 1
+     },
+     {
+      "address": "0xC0439934",
+      "bytes": 4,
+      "kind": 1
+     },
+     {
+      "address": "0xC0439924",
+      "bytes": 4,
+      "kind": 1
+     },
+     {
+      "address": "0xC0437D60",
+      "bytes": 4,
+      "kind": 1
+     },
+     {
+      "address": "0xC030AF38",
+      "bytes": 4,
+      "kind": 1
+     },
+     {
+      "address": "0xC030AF84",
+      "bytes": 4,
+      "kind": 1
+     },
+     {
+      "address": "0xC04380B0",
+      "bytes": 4,
+      "kind": 1
+     },
+     {
+      "address": "0xC03A6FF0",
+      "bytes": 4,
+      "kind": 1
+     },
+     {
+      "address": "0xC0324CB8",
+      "bytes": 4,
+      "kind": 1
+     },
+     {
+      "address": "0xC0324C50",
+      "bytes": 4,
+      "kind": 1
+     },
+     {
+      "address": "0xC0324FA8",
+      "bytes": 4,
+      "kind": 1
+     },
+     {
+      "address": "0xC0325078",
+      "bytes": 4,
+      "kind": 1
+     },
+     {
+      "address": "0xC0325010",
+      "bytes": 4,
+      "kind": 1
+     },
+     {
+      "address": "0xC0324D18",
+      "bytes": 4,
+      "kind": 1
+     },
+     {
+      "address": "0xC032C5F0",
+      "bytes": 4,
+      "kind": 1
+     },
+     {
+      "address": "0xC03240B8",
+      "bytes": 4,
+      "kind": 1
+     },
+     {
+      "address": "0xC0205FB4",
+      "bytes": 4,
+      "kind": 1
+     },
+     {
+      "address": "0xC02157D4",
+      "bytes": 4,
+      "kind": 1
+     },
+     {
+      "address": "0xC0215F48",
+      "bytes": 4,
+      "kind": 1
+     },
+     {
+      "address": "0xC03AA780",
+      "bytes": 4,
+      "kind": 1
+     },
+     {
+      "address": "0xC05767B8",
+      "bytes": 4,
+      "kind": 1
+     },
+     {
+      "address": "0xC057E5E8",
+      "bytes": 4,
+      "kind": 1
+     },
+     {
+      "address": "0xC00862D4",
+      "bytes": 4,
+      "kind": 1
+     },
+     {
+      "address": "0xC031ED50",
+      "bytes": 4,
+      "kind": 1
+     },
+     {
+      "address": "0xC031EDF0",
+      "bytes": 4,
+      "kind": 1
+     },
+     {
+      "address": "0xC031F778",
+      "bytes": 4,
+      "kind": 1
+     },
+     {
+      "address": "0xC05E25E0",
+      "bytes": 4,
+      "kind": 1
+     },
+     {
+      "address": "0xC05D52D0",
+      "bytes": 4,
+      "kind": 1
+     },
+     {
+      "address": "0xC05E46B8",
+      "bytes": 4,
+      "kind": 1
+     },
+     {
+      "address": "0xC049D9E8",
+      "bytes": 4,
+      "kind": 1
+     },
+     {
+      "address": "0xC00A5ABC",
+      "bytes": 4,
+      "kind": 1
+     },
+     {
+      "address": "0xC00A4DBC",
+      "bytes": 4,
+      "kind": 1
+     },
+     {
+      "address": "0xC049D47C",
+      "bytes": 4,
+      "kind": 1
+     },
+     {
+      "address": "0xC043B8E8",
+      "bytes": 4,
+      "kind": 1
+     },
+     {
+      "address": "0xC0576810",
+      "bytes": 4,
+      "kind": 1
+     },
+     {
+      "address": "0xC057E2D0",
+      "bytes": 4,
+      "kind": 1
+     },
+     {
+      "address": "0xC007CC2C",
+      "bytes": 4,
+      "kind": 1
+     },
+     {
+      "address": "0xC054FB3C",
+      "bytes": 4,
+      "kind": 1
+     },
+     {
+      "address": "0xC009CD34",
+      "bytes": 4,
+      "kind": 1
+     },
+     {
+      "address": "0xC05505C8",
+      "bytes": 4,
+      "kind": 1
+     },
+     {
+      "address": "0xC052A3B4",
+      "bytes": 4,
+      "kind": 1
+     },
+     {
+      "address": "0xC02DF048",
+      "bytes": 4,
+      "kind": 1
+     },
+     {
+      "address": "0xC0560734",
+      "bytes": 4,
+      "kind": 1
+     },
+     {
+      "address": "0xC032DEC0",
+      "bytes": 4,
+      "kind": 1
+     },
+     {
+      "address": "0xC032DF40",
+      "bytes": 4,
+      "kind": 1
+     },
+     {
+      "address": "0xC00C6378",
+      "bytes": 4,
+      "kind": 1
+     },
+     {
+      "address": "0xC049D644",
+      "bytes": 4,
+      "kind": 1
+     },
+     {
+      "address": "0xC00A45D4",
+      "bytes": 4,
+      "kind": 1
+     },
+     {
+      "address": "0xC032C658",
+      "bytes": 4,
+      "kind": 1
+     },
+     {
+      "address": "0xC032C6C0",
+      "bytes": 4,
+      "kind": 1
+     },
+     {
+      "address": "0xC032C728",
+      "bytes": 4,
+      "kind": 1
+     },
+     {
+      "address": "0xC0598788",
+      "bytes": 4,
+      "kind": 1
+     },
+     {
+      "address": "0xC043BC98",
+      "bytes": 4,
+      "kind": 1
+     },
+     {
+      "address": "0xC043BC2C",
+      "bytes": 4,
+      "kind": 1
+     },
+     {
+      "address": "0xC0436AB4",
+      "bytes": 4,
+      "kind": 1
+     },
+     {
+      "address": "0xC0437038",
+      "bytes": 4,
+      "kind": 1
+     },
+     {
+      "address": "0xC0437060",
+      "bytes": 4,
+      "kind": 1
+     },
+     {
+      "address": "0xC0437080",
+      "bytes": 4,
+      "kind": 1
+     },
+     {
+      "address": "0xC04370CC",
+      "bytes": 4,
+      "kind": 1
+     },
+     {
+      "address": "0xC0437264",
+      "bytes": 4,
+      "kind": 1
+     },
+     {
+      "address": "0xC071D890",
+      "bytes": 4,
+      "kind": 1
+     },
+     {
+      "address": "0xC02BE0C0",
+      "bytes": 4,
+      "kind": 1
+     },
+     {
+      "address": "0xC043BAB0",
+      "bytes": 4,
+      "kind": 1
+     },
+     {
+      "address": "0xC043BAE4",
+      "bytes": 4,
+      "kind": 1
+     },
+     {
+      "address": "0xC043BB10",
+      "bytes": 4,
+      "kind": 1
+     },
+     {
+      "address": "0xC05E1DCC",
+      "bytes": 4,
+      "kind": 3
+     },
+     {
+      "address": "0xC06BB58C",
+      "bytes": 8,
+      "kind": 2
+     },
+     {
+      "address": "0xC06BB598",
+      "bytes": 4,
+      "kind": 2
+     },
+     {
+      "address": "0xC06BB65C",
+      "bytes": 8,
+      "kind": 2
+     },
+     {
+      "address": "0xC06BB668",
+      "bytes": 4,
+      "kind": 2
+     },
+     {
+      "address": "0xC06C922C",
+      "bytes": 8,
+      "kind": 2
+     },
+     {
+      "address": "0xC06C9238",
+      "bytes": 4,
+      "kind": 2
+     },
+     {
+      "address": "0xC0185CC0",
+      "bytes": 4,
+      "kind": 2
+     }
+    ],
+    "ui_sites": [
+     "0xC05E1DCC"
+    ],
+    "shims": {
+     "$a": 2336,
+     "$d": 2328,
+     "xlook": 3612,
+     "shims_start": 0,
+     "hdrcopy": 0,
+     "hdrcopy_replay": 88,
+     "bulk": 104,
+     "recrate": 164,
+     "recrate_replay": 228,
+     "binkernel1": 244,
+     "binkernel1_replay": 300,
+     "binkernel2": 312,
+     "binkernel2_replay": 368,
+     "vrcgui": 380,
+     "pick8": 504,
+     "pick10": 592,
+     "pick12": 680,
+     "movpick": 768,
+     "movpick_eis": 856,
+     "frame1": 944,
+     "frame2": 1012,
+     "frame3": 1080,
+     "frame4": 1148,
+     "frame5": 1216,
+     "framestm": 1284,
+     "framestm_replay": 1356,
+     "level": 1360,
+     "level_replay": 1436,
+     "shade": 1448,
+     "shade_replay": 1512,
+     "setter": 1524,
+     "setter_replay": 1628,
+     "fmtset": 1644,
+     "fmtset_replay": 1748,
+     "canvas": 1764,
+     "canvas_replay": 1828,
+     "vpro": 1836,
+     "vpro_replay": 1916,
+     "name": 1924,
+     "name_replay": 1992,
+     "aspect": 2008,
+     "aspect_replay": 2060,
+     "aspect2": 2076,
+     "aspect2_replay": 2128,
+     "ratio": 2144,
+     "ratio_replay": 2312,
+     "out": 2336,
+     "out_replay": 2420,
+     "gs": 2436,
+     "gs_replay": 2476,
+     "lk_tim": 2492,
+     "lk_tim_replay": 2616,
+     "lk_meta": 2632,
+     "lk_meta_replay": 2756,
+     "lk_r28": 2772,
+     "lk_r28_replay": 2896,
+     "lk_r38": 2912,
+     "lk_r38_replay": 3036,
+     "lk_r14": 3052,
+     "lk_r14_replay": 3176,
+     "lk_r68": 3192,
+     "lk_r68_replay": 3316,
+     "lk_reg": 3332,
+     "lk_reg_replay": 3456,
+     "lk_r10": 3472,
+     "lk_r10_replay": 3596,
+     "lk_x3c": 3692,
+     "lk_x3c_replay": 3704,
+     "lk_x5c": 3720,
+     "lk_x5c_replay": 3732,
+     "lk_x0c": 3748,
+     "lk_x0c_replay": 3760,
+     "lvpub": 3776,
+     "lvpub_replay": 3816,
+     "fps1": 3832,
+     "fps2": 3900,
+     "fps3": 3968,
+     "fps4": 4036,
+     "ac38": 4104,
+     "ac38_replay": 4172,
+     "acd8": 4188,
+     "acd8_replay": 4260,
+     "zg": 4276,
+     "cmt_set": 4340,
+     "cmt_set_replay": 4400,
+     "cmt_qs": 4416,
+     "cmt_qs_replay": 4476,
+     "rcmt1": 4492,
+     "rcmt1_replay": 4608,
+     "rcmt2": 4624,
+     "rcmt2_replay": 4740,
+     "save": 4756,
+     "qsrec": 4820,
+     "qsrec_replay": 4864,
+     "qslay": 4880,
+     "qslay_replay": 4924,
+     "qsload": 4940,
+     "qsload_replay": 4988,
+     "cropst": 5008,
+     "cropst_replay": 5084,
+     "cropeff": 5104,
+     "cropeff_replay": 5172,
+     "frmax": 5180,
+     "frmax_replay": 5248,
+     "frclass": 5264,
+     "frclass_replay": 5332,
+     "bitclass": 5348,
+     "bitclass_replay": 5416,
+     "bitnorm": 5424,
+     "bitnorm_replay": 5492,
+     "mag": 5508,
+     "mag_replay": 5580,
+     "tvmin": 5592,
+     "tvmin2": 5680,
+     "tvdisp": 5768,
+     "tvdisp_replay": 5852,
+     "anglist": 5868,
+     "angtv": 5936,
+     "angtv_replay": 6008,
+     "shims_end": 6024
+    },
+    "fn_offs": {
+     "ogc_log": 23155,
+     "ogc_files_only": 28675,
+     "ogc_save": 30085,
+     "ogc_uia": 30735,
+     "ogc_binpath": 34421,
+     "ogc_binkernel": 34555,
+     "ogc_enable_set": 34815,
+     "ogc_restore": 38271,
+     "ogc_files_init": 38777,
+     "ogc_files_open": 53431,
+     "ogc_bit": 145,
+     "ogc_rcmt": 245,
+     "ogc_recrate": 1615,
+     "ogc_bulk": 1871,
+     "ogc_hdrcopy": 2035,
+     "ogc_vtv": 2755,
+     "ogc_sel": 3107,
+     "ogc_fmt": 3723,
+     "ogc_cmt": 3847,
+     "ogc_vlook": 3989,
+     "ogc_donor": 5077,
+     "ogc_fps": 5129,
+     "ogc_pick": 5193,
+     "ogc_gate": 7357,
+     "ogc_canvas": 9567,
+     "ogc_name": 10489,
+     "ogc_out": 10651,
+     "ogc_movh": 10923,
+     "ogc_ac38": 11801,
+     "ogc_v32": 12297,
+     "ogc_qsrec": 12427,
+     "ogc_qslay": 16375,
+     "ogc_qsload": 16591,
+     "ogc_virtual_dispatch": 16789,
+     "ogc_virtual_gui": 19425,
+     "ogc_v3_entry": 19649
+    },
+    "fns": {
+     "PICK": 128,
+     "SEL": 132,
+     "FMT": 136,
+     "CANVAS": 140,
+     "NAME": 144,
+     "OUT": 148,
+     "VLOOK": 152,
+     "V32": 156,
+     "AC38": 160,
+     "FPS": 164,
+     "CMT": 168,
+     "SAVE": 172,
+     "QSREC": 176,
+     "QSLAY": 180,
+     "QSLOAD": 184,
+     "GATE": 188,
+     "RCMT": 192,
+     "VTV": 196,
+     "VGUI": 200,
+     "BINPATH": 204,
+     "BINKERNEL": 208,
+     "RECRATE": 212,
+     "HDRCOPY": 216,
+     "BULK": 220,
+     "BIT": 224,
+     "DONOR": 228,
+     "MOVH": 232
+    },
+    "S": {
+     "MAGIC": 0,
+     "VERSION": 4,
+     "FLAG": 8,
+     "ASPECT": 12,
+     "CUR": 16,
+     "RESVAL": 20,
+     "FMTLATCH": 24,
+     "BITLATCH": 28,
+     "PICKOK": 32,
+     "FPSLATCH": 36,
+     "PBROW": 40,
+     "LAST_ENT": 44,
+     "NROWS": 48,
+     "ROWS": 52,
+     "NENT": 56,
+     "ENTS": 60,
+     "NVM": 64,
+     "VMS": 68,
+     "VPID0": 72,
+     "VMID0": 76,
+     "HITS": 80,
+     "OUT_HITS": 84,
+     "SEL_COUNT": 88,
+     "LOOK_HITS": 92,
+     "RLOG": 96,
+     "FN": 128,
+     "OLDFN": 256,
+     "BINFILT": 256,
+     "TPL0": 320,
+     "TPL2": 368,
+     "PAIRS": 416,
+     "BASEROW": 480,
+     "QS_TAB": 512,
+     "QS_N": 516,
+     "QS_READY": 520,
+     "QS_DEPTH": 524,
+     "QS_BUF": 528,
+     "QS_PRE": 532,
+     "QS_BOOT": 536,
+     "QS_INRELOAD": 540,
+     "SEL": 544,
+     "DIRTY": 548,
+     "PATH": 552,
+     "CFG": 556,
+     "FOBJ": 560,
+     "PAIRN": 564,
+     "SAVES": 568,
+     "SAVE_FAILS": 572,
+     "VMDONOR": 576,
+     "QS_HITS": 640,
+     "QS_PASS": 644,
+     "QS_ERR": 648,
+     "QS_RELOADS": 652,
+     "QS_PACKFAIL": 656,
+     "QS_FULL": 660,
+     "RCD_FOUND": 672,
+     "RCD_OK": 676,
+     "RCD_BAD": 680,
+     "RCD_WHY": 684,
+     "DATA": 688,
+     "DATA_CAP": 692,
+     "DATA_USED": 696,
+     "ENABLE_FN": 700,
+     "NAVAIL": 704,
+     "AVAIL": 708,
+     "S_END": 836,
+     "UI_OK": 840,
+     "RCD_WHYS": 848,
+     "POOL": 864,
+     "NVAR": 992,
+     "VARS": 996,
+     "UIA_FN": 1000,
+     "LVOWED": 1004,
+     "LV_RELOADS": 1008,
+     "EXCLOWED": 1012,
+     "EXCL_RECOMPUTES": 1016,
+     "SAVE_WHY": 1020,
+     "NEXT": 1024,
+     "RPAIRS": 1536,
+     "SPAIRS": 1664,
+     "VRATE": 1760,
+     "RPAIRN": 1764,
+     "SPAIRN": 1768,
+     "VR_UI": 1772,
+     "VR_WHY": 1776,
+     "VR_COMMITS": 1780,
+     "RATE_LVOWED": 1784,
+     "RATE_LV_RELOADS": 1788,
+     "VR_LABEL": 1792,
+     "FILE_UI": 1808,
+     "HDR_COPY_CALLS": 1812,
+     "HDR_COPY_HITS": 1816,
+     "HDR_COPY_SRC": 1820,
+     "HDR_COPY_DST": 1824,
+     "HDR_COPY_BYTES": 1828,
+     "HDR_COPY_WHY": 1832,
+     "HDR_COPY_FRAME": 1836,
+     "BULK_HITS": 1840,
+     "BULK_LAST": 1844,
+     "M12_LEGACY_HITS": 1848,
+     "M12_LEGACY_PID": 1852,
+     "BIT_UI": 1856,
+     "BIT_EN_AT": 1860,
+     "BIT_EN_ON": 1884,
+     "LV_RECORDS": 1908,
+     "LV_MIN": 1912,
+     "LV_MAX": 1916,
+     "VTV_CALLS": 2000,
+     "VTV_HITS": 2004,
+     "VR_EN_AT": 2048,
+     "VR_EN_ON": 2368,
+     "VRC": 2012,
+     "LV_LABEL": 2688,
+     "BODY": 2816,
+     "LVPUB_OBJ": 1920,
+     "LVPUB_VAL": 1924,
+     "LVPUB_REPOSTS": 1928,
+     "MOV_ON": 1408,
+     "MOVN": 1412,
+     "MOVENT": 1416,
+     "MOV_HITS": 1420,
+     "MOV_MISS": 1424,
+     "MOV_LVL": 1428,
+     "MOV_FRM": 1432,
+     "MOV_LV": 1436,
+     "MOV_SHD": 1440,
+     "MOV_WHY": 1444,
+     "MOV_APPLIES": 1448,
+     "FMTOWED": 1452,
+     "MOV_FHD": 1456
+    },
+    "ROW": {
+     "ENUM": 0,
+     "PID": 4,
+     "ASPECT": 8,
+     "ON": 12,
+     "AW": 16,
+     "AH": 20,
+     "REC": 24,
+     "PB": 28,
+     "ENT0": 32,
+     "NENT": 36,
+     "PREV_H": 40,
+     "BASE": 44,
+     "LABEL": 48,
+     "STOCK": 56,
+     "MROW": 60,
+     "QSID": 64,
+     "PACK": 76,
+     "PACKLEN": 80,
+     "PACKCTX": 84,
+     "PACKST": 88,
+     "UIRES": 92,
+     "SBY": 96,
+     "NSBY": 100,
+     "RFLAGS": 104,
+     "MAXRATE": 108,
+     "BITMASK": 112,
+     "SIZE": 132,
+     "LVID": 116,
+     "CROP100": 124,
+     "MOV": 128
+    },
+    "ENT": {
+     "FIVE": 0,
+     "PID": 4,
+     "MODE": 8,
+     "KEYPTR": 12,
+     "ROW": 16,
+     "KEY": 20,
+     "W0": 36,
+     "W1": 40,
+     "ENGFPS": 44,
+     "NOMINAL": 48,
+     "VM": 52,
+     "VAR": 56,
+     "VRATE": 60,
+     "SIZE": 64
+    },
+    "VM": {
+     "ID": 0,
+     "DONOR": 4,
+     "FILLED": 8,
+     "REGFILLED": 12,
+     "ZFILLED": 16,
+     "TW0": 20,
+     "TW1": 24,
+     "NOM": 28,
+     "PTR": 32,
+     "CLAMP": 60,
+     "R10": 64,
+     "R10OK": 68,
+     "OVR": 72,
+     "NOVR": 76,
+     "BUF": 96,
+     "SIZE": 1920
+    },
+    "VM_BUF": {
+     "TIM": 96,
+     "META": 160,
+     "R28": 296,
+     "R38": 368,
+     "R14": 456,
+     "R68": 512,
+     "REG": 648,
+     "ZOOM": 1800
+    },
+    "img_off": 321024,
+    "scratch_off": 376320,
+    "fobj_off": 376896,
+    "file_len": 329984,
+    "tpl_off": 59384,
+    "qstab_off": 60168,
+    "tt_off": 67344,
+    "qsbuf_off": 380992,
+    "data_off": 389184,
+    "vrtpl_off": 68024,
+    "vrpg_off": 71376,
+    "vrlv_off": 77408,
+    "vrlm_off": 208968,
+    "vrcsv_off": 208976,
+    "virtual_off": 320952,
+    "virtual_bytes": 0,
+    "virtual_state": 684096,
+    "virtual_runtime_bytes": 0,
+    "files_off": 209000,
+    "files_state": 684096,
+    "files_ui": {
+     "pack": 103901,
+     "strings": [
+      "FT_Go",
+      "RC_Focus",
+      "RC_HeadOn",
+      "FT_LOGO64_C00",
+      "FT_LOGO64_C01",
+      "FT_LOGO64_C02",
+      "FT_LOGO64_C03",
+      "FT_LOGO64_C04",
+      "FT_LOGO64_C05",
+      "RC_Header",
+      "RC_RightFooter",
+      "RC_Version",
+      "RC_OK",
+      "RC_Title",
+      "RC_Key",
+      "RC_TabVisible1",
+      "RC_TabX1",
+      "RC_TabWidth1",
+      "<!font_menu_MB_1,CENTER>",
+      "RC_TabActive1",
+      "<!FT_PAGE_DIM_1,CENTER>",
+      "RC_TabVisible2",
+      "RC_TabX2",
+      "RC_TabWidth2",
+      "<!font_menu_MB_2,CENTER>",
+      "RC_TabActive2",
+      "<!FT_PAGE_DIM_2,CENTER>",
+      "RC_TabVisible3",
+      "RC_TabX3",
+      "RC_TabWidth3",
+      "<!font_menu_MB_3,CENTER>",
+      "RC_TabActive3",
+      "<!FT_PAGE_DIM_3,CENTER>",
+      "RC_TabVisible4",
+      "RC_TabX4",
+      "RC_TabWidth4",
+      "<!font_menu_MB_4,CENTER>",
+      "RC_TabActive4",
+      "<!FT_PAGE_DIM_4,CENTER>",
+      "RC_TabVisible5",
+      "RC_TabX5",
+      "RC_TabWidth5",
+      "<!font_menu_MB_5,CENTER>",
+      "RC_TabActive5",
+      "<!FT_PAGE_DIM_5,CENTER>",
+      "RC_TabVisible6",
+      "RC_TabX6",
+      "RC_TabWidth6",
+      "<!font_menu_MB_6,CENTER>",
+      "RC_TabActive6",
+      "<!FT_PAGE_DIM_6,CENTER>",
+      "RC_TabVisible7",
+      "RC_TabX7",
+      "RC_TabWidth7",
+      "<!font_menu_MB_7,CENTER>",
+      "RC_TabActive7",
+      "<!FT_PAGE_DIM_7,CENTER>",
+      "RC_Visible0",
+      "RC_Default0",
+      "RC_Lock0",
+      "RC_Selected0",
+      "RC_Choice0",
+      "RC_More0",
+      "RC_N0",
+      "RC_TOn0",
+      "RC_TOff0",
+      "RC_R0",
+      "RC_RShow0",
+      "RC_G0",
+      "RC_GShow0",
+      "RC_Visible1",
+      "RC_Default1",
+      "RC_Lock1",
+      "RC_Selected1",
+      "RC_Choice1",
+      "RC_More1",
+      "RC_N1",
+      "RC_TOn1",
+      "RC_TOff1",
+      "RC_R1",
+      "RC_RShow1",
+      "RC_G1",
+      "RC_GShow1",
+      "RC_Visible2",
+      "RC_Default2",
+      "RC_Lock2",
+      "RC_Selected2",
+      "RC_Choice2",
+      "RC_More2",
+      "RC_N2",
+      "RC_TOn2",
+      "RC_TOff2",
+      "RC_R2",
+      "RC_RShow2",
+      "RC_G2",
+      "RC_GShow2",
+      "RC_Visible3",
+      "RC_Default3",
+      "RC_Lock3",
+      "RC_Selected3",
+      "RC_Choice3",
+      "RC_More3",
+      "RC_N3",
+      "RC_TOn3",
+      "RC_TOff3",
+      "RC_R3",
+      "RC_RShow3",
+      "RC_G3",
+      "RC_GShow3",
+      "RC_Visible4",
+      "RC_Default4",
+      "RC_Lock4",
+      "RC_Selected4",
+      "RC_Choice4",
+      "RC_More4",
+      "RC_N4",
+      "RC_TOn4",
+      "RC_TOff4",
+      "RC_R4",
+      "RC_RShow4",
+      "RC_G4",
+      "RC_GShow4",
+      "RC_Visible5",
+      "RC_Default5",
+      "RC_Lock5",
+      "RC_Selected5",
+      "RC_Choice5",
+      "RC_More5",
+      "RC_N5",
+      "RC_TOn5",
+      "RC_TOff5",
+      "RC_R5",
+      "RC_RShow5",
+      "RC_G5",
+      "RC_GShow5"
+     ],
+     "refs": 268,
+     "file": 111757,
+     "pages": {
+      "FT_RCFILES": 103625
+     },
+     "page": "FT_RCFILES",
+     "variables": 136,
+     "row0": 33564
+    },
+    "bit_off": 320760,
+    "bit_len": 192,
+    "name_off": 320952,
+    "formats": [
+     "og4k",
+     "og48k",
+     "w48k",
+     "u48k",
+     "uhdc"
+    ],
+    "rows": [
+     {
+      "label": "OG4K",
+      "stock_value": 3,
+      "aspect": 2,
+      "clamp": 1,
+      "flags": 9,
+      "maxrate": 3843,
+      "profile": 2061,
+      "enum": 8,
+      "base_row": 1841,
+      "crop100": 0,
+      "bit_depths": [
+       8,
+       10,
+       12
+      ],
+      "modes": [
+       [
+        98,
+        3843,
+        580,
+        0,
+        14
+       ]
+      ],
+      "entries": [
+       {
+        "key": "OG4K23_98FPS",
+        "donor": 98,
+        "w0": 22282820,
+        "w1": 922682,
+        "engfps": 1103101952,
+        "nominal": 24,
+        "vrate": 0,
+        "rank": 2398,
+        "crop": 0
+       },
+       {
+        "key": "OG4K24FPS",
+        "donor": 98,
+        "w0": 53740100,
+        "w1": 922676,
+        "engfps": 1103101952,
+        "nominal": 24,
+        "vrate": 0,
+        "rank": 2400,
+        "crop": 0
+       },
+       {
+        "key": "OG4K25FPS",
+        "donor": 98,
+        "w0": 19661380,
+        "w1": 922470,
+        "engfps": 1103626240,
+        "nominal": 25,
+        "vrate": 0,
+        "rank": 2500,
+        "crop": 0
+       },
+       {
+        "key": "OG4K29_97FPS",
+        "donor": 98,
+        "w0": 40632900,
+        "w1": 921646,
+        "engfps": 1106247680,
+        "nominal": 30,
+        "vrate": 0,
+        "rank": 2997,
+        "crop": 0
+       },
+       {
+        "key": "OG4K23_98FPS",
+        "donor": 98,
+        "w0": 55050820,
+        "w1": 924407,
+        "engfps": 1099946796,
+        "nominal": 18,
+        "vrate": 1798,
+        "rank": 1798,
+        "crop": 0
+       }
+      ],
+      "capture_timing": [],
+      "prev_h": 0,
+      "act": [
+       3840,
+       2552
+      ],
+      "canvas_rec": [
+       [
+        0,
+        3856
+       ],
+       [
+        4,
+        2568
+       ],
+       [
+        12,
+        1296
+       ],
+       [
+        16,
+        861
+       ],
+       [
+        32,
+        1280
+       ],
+       [
+        40,
+        851
+       ],
+       [
+        36,
+        3840
+       ],
+       [
+        44,
+        2552
+       ],
+       [
+        220,
+        3856
+       ],
+       [
+        228,
+        2568
+       ],
+       [
+        244,
+        4784
+       ],
+       [
+        248,
+        3190
+       ],
+       [
+        252,
+        1073741824
+       ],
+       [
+        256,
+        1073741824
+       ],
+       [
+        260,
+        1073741824
+       ],
+       [
+        96,
+        1269
+       ],
+       [
+        100,
+        1269
+       ],
+       [
+        208,
+        1269
+       ],
+       [
+        212,
+        1269
+       ]
+      ],
+      "canvas_pb": [
+       [
+        12,
+        3856
+       ],
+       [
+        16,
+        2568
+       ],
+       [
+        28,
+        2
+       ],
+       [
+        32,
+        3840
+       ],
+       [
+        40,
+        2552
+       ],
+       [
+        216,
+        3856
+       ],
+       [
+        224,
+        2568
+       ],
+       [
+        244,
+        3856
+       ],
+       [
+        248,
+        2568
+       ],
+       [
+        96,
+        1024
+       ],
+       [
+        208,
+        1024
+       ],
+       [
+        100,
+        1024
+       ],
+       [
+        212,
+        1024
+       ]
+      ],
+      "row_text": "OG4K 3840x2552",
+      "summary": "OG4K",
+      "pack": [
+       1152,
+       7512
+      ],
+      "standby": [
+       [
+        [
+         51
+        ],
+        [
+         [
+          16,
+          1276
+         ],
+         [
+          40,
+          1268
+         ],
+         [
+          224,
+          0
+         ]
+        ],
+        0
+       ],
+       [
+        [
+         1481
+        ],
+        [
+         [
+          28,
+          2
+         ],
+         [
+          40,
+          422
+         ],
+         [
+          136,
+          4
+         ],
+         [
+          140,
+          4
+         ]
+        ],
+        0
+       ],
+       [
+        [
+         1516
+        ],
+        [
+         [
+          28,
+          2
+         ],
+         [
+          40,
+          906
+         ],
+         [
+          136,
+          4
+         ],
+         [
+          140,
+          2
+         ]
+        ],
+        0
+       ],
+       [
+        [
+         1551
+        ],
+        [
+         [
+          16,
+          1290
+         ],
+         [
+          28,
+          2
+         ],
+         [
+          40,
+          1280
+         ],
+         [
+          208,
+          1687
+         ],
+         [
+          224,
+          0
+         ]
+        ],
+        0
+       ],
+       [
+        [
+         1586
+        ],
+        [
+         [
+          16,
+          1276
+         ],
+         [
+          28,
+          2
+         ],
+         [
+          40,
+          1266
+         ],
+         [
+          208,
+          1706
+         ]
+        ],
+        0
+       ],
+       [
+        [
+         1621,
+         1656,
+         1691,
+         1726
+        ],
+        [
+         [
+          28,
+          2
+         ],
+         [
+          40,
+          1266
+         ]
+        ],
+        0
+       ],
+       [
+        [
+         101
+        ],
+        [
+         [
+          12,
+          3856
+         ],
+         [
+          16,
+          2570
+         ],
+         [
+          32,
+          3840
+         ],
+         [
+          40,
+          2560
+         ],
+         [
+          216,
+          3856
+         ],
+         [
+          224,
+          2570
+         ],
+         [
+          248,
+          3190
+         ]
+        ],
+        3
+       ]
+      ],
+      "rate_canvas": [],
+      "mov": {
+       "entries": [
+        [
+         2997,
+         101,
+         3
+        ]
+       ],
+       "size": [
+        3840,
+        2160,
+        2560
+       ],
+       "frames": 5,
+       "live": [
+        [
+         3228826004,
+         2160,
+         2560
+        ],
+        [
+         3233553964,
+         2160,
+         2560
+        ],
+        [
+         3233554000,
+         2160,
+         2560
+        ],
+        [
+         3233554036,
+         2160,
+         2560
+        ],
+        [
+         3233554072,
+         2160,
+         2560
+        ],
+        [
+         3233553496,
+         2160,
+         2560
+        ],
+        [
+         3233553532,
+         2160,
+         2560
+        ],
+        [
+         3233553568,
+         2160,
+         2560
+        ],
+        [
+         3233553604,
+         2160,
+         2560
+        ],
+        [
+         3234588684,
+         155,
+         3
+        ]
+       ],
+       "boot": [
+        [
+         3270527384,
+         640,
+         3840
+        ],
+        [
+         3270527388,
+         480,
+         2560
+        ],
+        [
+         3270527392,
+         3,
+         4
+        ],
+        [
+         3270527396,
+         1,
+         1
+        ],
+        [
+         3270527400,
+         0,
+         0
+        ],
+        [
+         3233767612,
+         4096,
+         3840
+        ],
+        [
+         3233767616,
+         2160,
+         2560
+        ]
+       ]
+      },
+      "overrides": [],
+      "target": "og4k"
+     },
+     {
+      "label": "OG48K",
+      "stock_value": 3,
+      "aspect": 2,
+      "clamp": 1,
+      "flags": 1,
+      "maxrate": 3843,
+      "profile": 2061,
+      "enum": 10,
+      "base_row": 1841,
+      "crop100": 0,
+      "bit_depths": [
+       8,
+       10,
+       12
+      ],
+      "modes": [
+       [
+        98,
+        3843,
+        580,
+        0,
+        14
+       ]
+      ],
+      "entries": [
+       {
+        "key": "OG48K23_98FPS",
+        "donor": 98,
+        "w0": 22282820,
+        "w1": 922682,
+        "engfps": 1103101952,
+        "nominal": 24,
+        "vrate": 0,
+        "rank": 2398,
+        "crop": 0
+       },
+       {
+        "key": "OG48K24FPS",
+        "donor": 98,
+        "w0": 53740100,
+        "w1": 922676,
+        "engfps": 1103101952,
+        "nominal": 24,
+        "vrate": 0,
+        "rank": 2400,
+        "crop": 0
+       },
+       {
+        "key": "OG48K25FPS",
+        "donor": 98,
+        "w0": 19661380,
+        "w1": 922470,
+        "engfps": 1103626240,
+        "nominal": 25,
+        "vrate": 0,
+        "rank": 2500,
+        "crop": 0
+       },
+       {
+        "key": "OG48K29_97FPS",
+        "donor": 98,
+        "w0": 40632900,
+        "w1": 921646,
+        "engfps": 1106247680,
+        "nominal": 30,
+        "vrate": 0,
+        "rank": 2997,
+        "crop": 0
+       },
+       {
+        "key": "OG48K23_98FPS",
+        "donor": 98,
+        "w0": 55050820,
+        "w1": 924407,
+        "engfps": 1099946796,
+        "nominal": 18,
+        "vrate": 1798,
+        "rank": 1798,
+        "crop": 0
+       }
+      ],
+      "capture_timing": [],
+      "prev_h": 0,
+      "act": [
+       4768,
+       3168
+      ],
+      "canvas_rec": [
+       [
+        0,
+        4784
+       ],
+       [
+        4,
+        3184
+       ],
+       [
+        12,
+        1616
+       ],
+       [
+        16,
+        1066
+       ],
+       [
+        32,
+        1590
+       ],
+       [
+        40,
+        1056
+       ],
+       [
+        36,
+        4768
+       ],
+       [
+        44,
+        3168
+       ],
+       [
+        220,
+        4784
+       ],
+       [
+        228,
+        3184
+       ],
+       [
+        244,
+        4784
+       ],
+       [
+        248,
+        3190
+       ],
+       [
+        252,
+        1073741824
+       ],
+       [
+        256,
+        1073741824
+       ],
+       [
+        260,
+        1073741824
+       ],
+       [
+        96,
+        1023
+       ],
+       [
+        100,
+        1023
+       ],
+       [
+        208,
+        1023
+       ],
+       [
+        212,
+        1023
+       ]
+      ],
+      "canvas_pb": [
+       [
+        12,
+        4784
+       ],
+       [
+        16,
+        3184
+       ],
+       [
+        28,
+        2
+       ],
+       [
+        32,
+        4768
+       ],
+       [
+        40,
+        3168
+       ],
+       [
+        216,
+        4784
+       ],
+       [
+        224,
+        3184
+       ],
+       [
+        244,
+        4784
+       ],
+       [
+        248,
+        3184
+       ],
+       [
+        96,
+        1024
+       ],
+       [
+        208,
+        1024
+       ],
+       [
+        100,
+        1024
+       ],
+       [
+        212,
+        1024
+       ]
+      ],
+      "row_text": "OG48K 4768x3168",
+      "summary": "OG48K",
+      "pack": [
+       832,
+       8708
+      ],
+      "standby": [
+       [
+        [
+         51
+        ],
+        [
+         [
+          16,
+          1276
+         ],
+         [
+          40,
+          1268
+         ],
+         [
+          224,
+          0
+         ]
+        ],
+        0
+       ],
+       [
+        [
+         1481
+        ],
+        [
+         [
+          28,
+          2
+         ],
+         [
+          40,
+          422
+         ],
+         [
+          136,
+          4
+         ],
+         [
+          140,
+          4
+         ]
+        ],
+        0
+       ],
+       [
+        [
+         1516
+        ],
+        [
+         [
+          28,
+          2
+         ],
+         [
+          40,
+          906
+         ],
+         [
+          136,
+          4
+         ],
+         [
+          140,
+          2
+         ]
+        ],
+        0
+       ],
+       [
+        [
+         1551
+        ],
+        [
+         [
+          16,
+          1290
+         ],
+         [
+          28,
+          2
+         ],
+         [
+          40,
+          1280
+         ],
+         [
+          208,
+          1687
+         ],
+         [
+          224,
+          0
+         ]
+        ],
+        0
+       ],
+       [
+        [
+         1586
+        ],
+        [
+         [
+          16,
+          1276
+         ],
+         [
+          28,
+          2
+         ],
+         [
+          40,
+          1266
+         ],
+         [
+          208,
+          1706
+         ]
+        ],
+        0
+       ],
+       [
+        [
+         1621,
+         1656,
+         1691,
+         1726
+        ],
+        [
+         [
+          28,
+          2
+         ],
+         [
+          40,
+          1266
+         ]
+        ],
+        0
+       ]
+      ],
+      "rate_canvas": [],
+      "mov": null,
+      "overrides": [],
+      "target": "og48k"
+     },
+     {
+      "label": "W48K",
+      "stock_value": 3,
+      "aspect": 9,
+      "clamp": 0,
+      "flags": 0,
+      "maxrate": 5994,
+      "profile": 2061,
+      "enum": 12,
+      "base_row": 1841,
+      "crop100": 0,
+      "bit_depths": [
+       8,
+       10,
+       12
+      ],
+      "modes": [
+       [
+        188,
+        5994,
+        580,
+        0,
+        14
+       ]
+      ],
+      "entries": [
+       {
+        "key": "W48K23_98FPS",
+        "donor": 188,
+        "w0": 98304580,
+        "w1": 922680,
+        "engfps": 1103101952,
+        "nominal": 24,
+        "vrate": 0,
+        "rank": 2398,
+        "crop": 0
+       },
+       {
+        "key": "W48K24FPS",
+        "donor": 188,
+        "w0": 53740100,
+        "w1": 922676,
+        "engfps": 1103101952,
+        "nominal": 24,
+        "vrate": 0,
+        "rank": 2400,
+        "crop": 0
+       },
+       {
+        "key": "W48K25FPS",
+        "donor": 188,
+        "w0": 95683140,
+        "w1": 922468,
+        "engfps": 1103626240,
+        "nominal": 25,
+        "vrate": 0,
+        "rank": 2500,
+        "crop": 0
+       },
+       {
+        "key": "W48K29_97FPS",
+        "donor": 188,
+        "w0": 40632900,
+        "w1": 921646,
+        "engfps": 1106247680,
+        "nominal": 30,
+        "vrate": 0,
+        "rank": 2997,
+        "crop": 0
+       },
+       {
+        "key": "W48K48FPS",
+        "donor": 188,
+        "w0": 45875780,
+        "w1": 920090,
+        "engfps": 1111490560,
+        "nominal": 48,
+        "vrate": 0,
+        "rank": 4800,
+        "crop": 0
+       },
+       {
+        "key": "W48K50FPS",
+        "donor": 188,
+        "w0": 66847300,
+        "w1": 919986,
+        "engfps": 1112014848,
+        "nominal": 50,
+        "vrate": 0,
+        "rank": 5000,
+        "crop": 0
+       },
+       {
+        "key": "W48K59_94FPS",
+        "donor": 188,
+        "w0": 77333060,
+        "w1": 919574,
+        "engfps": 1114636288,
+        "nominal": 60,
+        "vrate": 0,
+        "rank": 5994,
+        "crop": 0
+       },
+       {
+        "key": "W48K23_98FPS",
+        "donor": 188,
+        "w0": 55050820,
+        "w1": 924407,
+        "engfps": 1099946796,
+        "nominal": 18,
+        "vrate": 1798,
+        "rank": 1798,
+        "crop": 0
+       }
+      ],
+      "capture_timing": [
+       [
+        2398,
+        0,
+        98304580,
+        922680,
+        1103101952,
+        24
+       ],
+       [
+        2400,
+        0,
+        53740100,
+        922676,
+        1103101952,
+        24
+       ],
+       [
+        2500,
+        0,
+        95683140,
+        922468,
+        1103626240,
+        25
+       ],
+       [
+        2997,
+        0,
+        40632900,
+        921646,
+        1106247680,
+        30
+       ],
+       [
+        4800,
+        0,
+        45875780,
+        920090,
+        1111490560,
+        48
+       ],
+       [
+        5000,
+        0,
+        66847300,
+        919986,
+        1112014848,
+        50
+       ],
+       [
+        5994,
+        0,
+        77333060,
+        919574,
+        1114636288,
+        60
+       ]
+      ],
+      "prev_h": 0,
+      "act": [
+       4768,
+       1680
+      ],
+      "canvas_rec": [
+       [
+        0,
+        4784
+       ],
+       [
+        4,
+        1696
+       ],
+       [
+        36,
+        4768
+       ],
+       [
+        44,
+        1680
+       ],
+       [
+        220,
+        4784
+       ],
+       [
+        228,
+        1696
+       ],
+       [
+        12,
+        1616
+       ],
+       [
+        16,
+        572
+       ],
+       [
+        32,
+        1608
+       ],
+       [
+        40,
+        568
+       ],
+       [
+        244,
+        4784
+       ],
+       [
+        248,
+        1700
+       ],
+       [
+        252,
+        1073741824
+       ],
+       [
+        256,
+        1073741824
+       ],
+       [
+        260,
+        1073741824
+       ],
+       [
+        96,
+        1023
+       ],
+       [
+        100,
+        1023
+       ],
+       [
+        208,
+        1023
+       ],
+       [
+        212,
+        1023
+       ]
+      ],
+      "canvas_pb": [
+       [
+        12,
+        4784
+       ],
+       [
+        16,
+        1696
+       ],
+       [
+        28,
+        1
+       ],
+       [
+        32,
+        4768
+       ],
+       [
+        40,
+        1680
+       ],
+       [
+        216,
+        4784
+       ],
+       [
+        224,
+        1696
+       ],
+       [
+        244,
+        4784
+       ],
+       [
+        248,
+        1696
+       ],
+       [
+        96,
+        1024
+       ],
+       [
+        208,
+        1024
+       ],
+       [
+        100,
+        1024
+       ],
+       [
+        212,
+        1024
+       ]
+      ],
+      "row_text": "W48K 4768x1680",
+      "summary": "W48K",
+      "pack": [
+       896,
+       9964
+      ],
+      "standby": [
+       [
+        [
+         51
+        ],
+        [
+         [
+          16,
+          693
+         ],
+         [
+          40,
+          683
+         ],
+         [
+          224,
+          693
+         ]
+        ],
+        0
+       ],
+       [
+        [
+         1551
+        ],
+        [
+         [
+          16,
+          698
+         ],
+         [
+          40,
+          688
+         ],
+         [
+          224,
+          698
+         ]
+        ],
+        0
+       ],
+       [
+        [
+         1516
+        ],
+        [
+         [
+          40,
+          488
+         ]
+        ],
+        0
+       ],
+       [
+        [
+         1481
+        ],
+        [
+         [
+          40,
+          227
+         ]
+        ],
+        0
+       ],
+       [
+        [
+         1586,
+         1621,
+         1656,
+         1691,
+         1726
+        ],
+        [
+         [
+          40,
+          683
+         ]
+        ],
+        0
+       ]
+      ],
+      "rate_canvas": [],
+      "mov": null,
+      "overrides": [],
+      "target": "w48k"
+     },
+     {
+      "label": "U48K",
+      "stock_value": 3,
+      "aspect": 3,
+      "clamp": 0,
+      "flags": 0,
+      "maxrate": 2997,
+      "profile": 2061,
+      "enum": 13,
+      "base_row": 1841,
+      "crop100": 0,
+      "bit_depths": [
+       8,
+       10,
+       12
+      ],
+      "modes": [
+       [
+        155,
+        2997,
+        580,
+        0,
+        14
+       ]
+      ],
+      "entries": [
+       {
+        "key": "U48K23_98FPS",
+        "donor": 155,
+        "w0": 98304580,
+        "w1": 922680,
+        "engfps": 1103101952,
+        "nominal": 24,
+        "vrate": 0,
+        "rank": 2398,
+        "crop": 0
+       },
+       {
+        "key": "U48K24FPS",
+        "donor": 155,
+        "w0": 53740100,
+        "w1": 922676,
+        "engfps": 1103101952,
+        "nominal": 24,
+        "vrate": 0,
+        "rank": 2400,
+        "crop": 0
+       },
+       {
+        "key": "U48K25FPS",
+        "donor": 155,
+        "w0": 95683140,
+        "w1": 922468,
+        "engfps": 1103626240,
+        "nominal": 25,
+        "vrate": 0,
+        "rank": 2500,
+        "crop": 0
+       },
+       {
+        "key": "U48K29_97FPS",
+        "donor": 155,
+        "w0": 40632900,
+        "w1": 921646,
+        "engfps": 1106247680,
+        "nominal": 30,
+        "vrate": 0,
+        "rank": 2997,
+        "crop": 0
+       },
+       {
+        "key": "U48K23_98FPS",
+        "donor": 155,
+        "w0": 55050820,
+        "w1": 924407,
+        "engfps": 1099946796,
+        "nominal": 18,
+        "vrate": 1798,
+        "rank": 1798,
+        "crop": 0
+       }
+      ],
+      "capture_timing": [
+       [
+        2398,
+        0,
+        98304580,
+        922680,
+        1103101952,
+        24
+       ],
+       [
+        2400,
+        0,
+        53740100,
+        922676,
+        1103101952,
+        24
+       ],
+       [
+        2500,
+        0,
+        95683140,
+        922468,
+        1103626240,
+        25
+       ],
+       [
+        2997,
+        0,
+        40632900,
+        921646,
+        1106247680,
+        30
+       ]
+      ],
+      "prev_h": 0,
+      "act": [
+       4768,
+       2672
+      ],
+      "canvas_rec": [
+       [
+        0,
+        4784
+       ],
+       [
+        4,
+        2688
+       ],
+       [
+        36,
+        4768
+       ],
+       [
+        44,
+        2672
+       ],
+       [
+        220,
+        4784
+       ],
+       [
+        228,
+        2688
+       ],
+       [
+        12,
+        1616
+       ],
+       [
+        16,
+        908
+       ],
+       [
+        32,
+        1608
+       ],
+       [
+        40,
+        904
+       ],
+       [
+        244,
+        4784
+       ],
+       [
+        248,
+        2700
+       ],
+       [
+        252,
+        1073741824
+       ],
+       [
+        256,
+        1073741824
+       ],
+       [
+        260,
+        1073741824
+       ],
+       [
+        96,
+        1023
+       ],
+       [
+        100,
+        1023
+       ],
+       [
+        208,
+        1023
+       ],
+       [
+        212,
+        1023
+       ]
+      ],
+      "canvas_pb": [
+       [
+        12,
+        4784
+       ],
+       [
+        16,
+        2688
+       ],
+       [
+        28,
+        1
+       ],
+       [
+        32,
+        4768
+       ],
+       [
+        40,
+        2672
+       ],
+       [
+        216,
+        4784
+       ],
+       [
+        224,
+        2688
+       ],
+       [
+        244,
+        4784
+       ],
+       [
+        248,
+        2688
+       ],
+       [
+        96,
+        1024
+       ],
+       [
+        208,
+        1024
+       ],
+       [
+        100,
+        1024
+       ],
+       [
+        212,
+        1024
+       ]
+      ],
+      "row_text": "U48K 4768x2672",
+      "summary": "U48K",
+      "pack": [
+       640,
+       6928
+      ],
+      "standby": [],
+      "rate_canvas": [],
+      "mov": null,
+      "overrides": [],
+      "target": "u48k"
+     },
+     {
+      "label": "UHDC",
+      "stock_value": 3,
+      "aspect": 3,
+      "clamp": 0,
+      "flags": 8,
+      "maxrate": 5994,
+      "profile": 2061,
+      "enum": 14,
+      "base_row": 1841,
+      "crop100": 248,
+      "bit_depths": [
+       8,
+       10,
+       12
+      ],
+      "modes": [
+       [
+        196,
+        5994,
+        534,
+        0,
+        16
+       ]
+      ],
+      "entries": [
+       {
+        "key": "UHDC23_98FPS",
+        "donor": 196,
+        "w0": 90833430,
+        "w1": 1054198,
+        "engfps": 1103101952,
+        "nominal": 24,
+        "vrate": 0,
+        "rank": 2398,
+        "crop": 0
+       },
+       {
+        "key": "UHDC24FPS",
+        "donor": 196,
+        "w0": 104202774,
+        "w1": 1054192,
+        "engfps": 1103101952,
+        "nominal": 24,
+        "vrate": 0,
+        "rank": 2400,
+        "crop": 0
+       },
+       {
+        "key": "UHDC25FPS",
+        "donor": 196,
+        "w0": 79036950,
+        "w1": 1053968,
+        "engfps": 1103626240,
+        "nominal": 25,
+        "vrate": 0,
+        "rank": 2500,
+        "crop": 0
+       },
+       {
+        "key": "UHDC29_97FPS",
+        "donor": 196,
+        "w0": 65667606,
+        "w1": 1053074,
+        "engfps": 1106247680,
+        "nominal": 30,
+        "vrate": 0,
+        "rank": 2997,
+        "crop": 0
+       },
+       {
+        "key": "UHDC48FPS",
+        "donor": 196,
+        "w0": 69599766,
+        "w1": 1051384,
+        "engfps": 1111490560,
+        "nominal": 48,
+        "vrate": 0,
+        "rank": 4800,
+        "crop": 0
+       },
+       {
+        "key": "UHDC50FPS",
+        "donor": 196,
+        "w0": 57016854,
+        "w1": 1051272,
+        "engfps": 1112014848,
+        "nominal": 50,
+        "vrate": 0,
+        "rank": 5000,
+        "crop": 0
+       },
+       {
+        "key": "UHDC59_94FPS",
+        "donor": 196,
+        "w0": 85328406,
+        "w1": 1050824,
+        "engfps": 1114636288,
+        "nominal": 60,
+        "vrate": 0,
+        "rank": 5994,
+        "crop": 0
+       },
+       {
+        "key": "UHDC23_98FPS",
+        "donor": 196,
+        "w0": 39453206,
+        "w1": 1056074,
+        "engfps": 1099946796,
+        "nominal": 18,
+        "vrate": 1798,
+        "rank": 1798,
+        "crop": 0
+       }
+      ],
+      "capture_timing": [
+       [
+        2398,
+        0,
+        90833430,
+        1054198,
+        1103101952,
+        24
+       ],
+       [
+        2400,
+        0,
+        104202774,
+        1054192,
+        1103101952,
+        24
+       ],
+       [
+        2500,
+        0,
+        79036950,
+        1053968,
+        1103626240,
+        25
+       ],
+       [
+        2997,
+        0,
+        65667606,
+        1053074,
+        1106247680,
+        30
+       ],
+       [
+        4800,
+        0,
+        69599766,
+        1051384,
+        1111490560,
+        48
+       ],
+       [
+        5000,
+        0,
+        57016854,
+        1051272,
+        1112014848,
+        50
+       ],
+       [
+        5994,
+        0,
+        85328406,
+        1050824,
+        1114636288,
+        60
+       ]
+      ],
+      "prev_h": 0,
+      "act": [
+       3840,
+       2160
+      ],
+      "canvas_rec": [
+       [
+        244,
+        6288
+       ],
+       [
+        248,
+        2174
+       ],
+       [
+        96,
+        1023
+       ],
+       [
+        100,
+        1023
+       ],
+       [
+        208,
+        1023
+       ],
+       [
+        212,
+        1023
+       ],
+       [
+        12,
+        1288
+       ],
+       [
+        16,
+        724
+       ],
+       [
+        32,
+        1280
+       ],
+       [
+        40,
+        720
+       ],
+       [
+        164,
+        42
+       ],
+       [
+        216,
+        1288
+       ],
+       [
+        224,
+        2172
+       ]
+      ],
+      "canvas_pb": [],
+      "row_text": "UHDC 3840x2160",
+      "summary": "UHDC",
+      "pack": [
+       1472,
+       6240
+      ],
+      "standby": [
+       [
+        [
+         51,
+         1586,
+         1621,
+         1656,
+         1691,
+         1726
+        ],
+        [
+         [
+          12,
+          780
+         ],
+         [
+          16,
+          442
+         ],
+         [
+          32,
+          772
+         ],
+         [
+          40,
+          432
+         ],
+         [
+          216,
+          780
+         ],
+         [
+          224,
+          442
+         ]
+        ],
+        0
+       ],
+       [
+        [
+         1551
+        ],
+        [
+         [
+          12,
+          780
+         ],
+         [
+          16,
+          444
+         ],
+         [
+          32,
+          772
+         ],
+         [
+          40,
+          434
+         ],
+         [
+          216,
+          780
+         ],
+         [
+          224,
+          444
+         ]
+        ],
+        0
+       ],
+       [
+        [
+         1516
+        ],
+        [
+         [
+          12,
+          780
+         ],
+         [
+          16,
+          318
+         ],
+         [
+          32,
+          772
+         ],
+         [
+          40,
+          308
+         ],
+         [
+          216,
+          780
+         ],
+         [
+          224,
+          318
+         ]
+        ],
+        0
+       ],
+       [
+        [
+         1481
+        ],
+        [
+         [
+          12,
+          780
+         ],
+         [
+          16,
+          154
+         ],
+         [
+          32,
+          772
+         ],
+         [
+          40,
+          144
+         ],
+         [
+          216,
+          780
+         ],
+         [
+          224,
+          154
+         ]
+        ],
+        0
+       ],
+       [
+        [
+         101,
+         121,
+         141,
+         161
+        ],
+        [
+         [
+          96,
+          1023
+         ],
+         [
+          208,
+          1023
+         ],
+         [
+          164,
+          0
+         ],
+         [
+          244,
+          6288
+         ],
+         [
+          248,
+          2174
+         ],
+         [
+          252,
+          1065353216
+         ],
+         [
+          256,
+          1065353216
+         ],
+         [
+          260,
+          1065353216
+         ]
+        ],
+        3
+       ],
+       [
+        [
+         181,
+         216,
+         251
+        ],
+        [
+         [
+          12,
+          3856
+         ],
+         [
+          16,
+          2170
+         ],
+         [
+          32,
+          3840
+         ],
+         [
+          40,
+          2160
+         ],
+         [
+          216,
+          3856
+         ],
+         [
+          224,
+          2170
+         ],
+         [
+          68,
+          2
+         ],
+         [
+          96,
+          1023
+         ],
+         [
+          208,
+          1023
+         ],
+         [
+          164,
+          0
+         ],
+         [
+          244,
+          6288
+         ],
+         [
+          248,
+          2174
+         ],
+         [
+          252,
+          1065353216
+         ],
+         [
+          256,
+          1065353216
+         ],
+         [
+          260,
+          1065353216
+         ]
+        ],
+        3
+       ]
+      ],
+      "rate_canvas": [],
+      "mov": {
+       "entries": [
+        [
+         2997,
+         101,
+         200
+        ],
+        [
+         2500,
+         121,
+         201
+        ],
+        [
+         2400,
+         141,
+         202
+        ],
+        [
+         2398,
+         161,
+         203
+        ],
+        [
+         5994,
+         181,
+         196
+        ],
+        [
+         5000,
+         216,
+         197
+        ],
+        [
+         4800,
+         251,
+         198
+        ]
+       ],
+       "size": [
+        3840,
+        2160,
+        2160
+       ],
+       "frames": 6,
+       "live": [
+        [
+         3234588684,
+         155,
+         200
+        ],
+        [
+         3234588700,
+         159,
+         201
+        ],
+        [
+         3234588716,
+         160,
+         202
+        ],
+        [
+         3234588732,
+         161,
+         203
+        ],
+        [
+         3234588748,
+         166,
+         196
+        ],
+        [
+         3234588764,
+         167,
+         197
+        ],
+        [
+         3234588780,
+         168,
+         198
+        ],
+        [
+         3233554176,
+         1920,
+         3840
+        ],
+        [
+         3233554180,
+         1080,
+         2160
+        ],
+        [
+         3233554212,
+         1920,
+         3840
+        ],
+        [
+         3233554216,
+         1080,
+         2160
+        ],
+        [
+         3233554248,
+         1920,
+         3840
+        ],
+        [
+         3233554252,
+         1080,
+         2160
+        ],
+        [
+         3233553708,
+         1920,
+         3840
+        ],
+        [
+         3233553712,
+         1080,
+         2160
+        ],
+        [
+         3233553744,
+         1920,
+         3840
+        ],
+        [
+         3233553748,
+         1080,
+         2160
+        ],
+        [
+         3233553780,
+         1920,
+         3840
+        ],
+        [
+         3233553784,
+         1080,
+         2160
+        ]
+       ],
+       "boot": []
+      },
+      "overrides": [],
+      "target": "uhdc"
+     }
+    ]
+   }
+  },
+  "RESCUS/OG4K.RCD": {
+   "sha256": "ddcc80c4e23d558edba2d087bf71fb567f64aef6f14d422b5442bf99a6639256",
+   "bytes": 8664,
+   "facts": {
+    "label": "OG4K",
+    "target": "og4k"
+   }
+  },
+  "RESCUS/OG48K.RCD": {
+   "sha256": "34699486023b7e8adfd3f5fc728bbaf1b51dffd94c283e9038742a012c729ef1",
+   "bytes": 9540,
+   "facts": {
+    "label": "OG48K",
+    "target": "og48k"
+   }
+  },
+  "RESCUS/W48K.RCD": {
+   "sha256": "2711a32e3b81a9b75d0982561e39cd8ac19e26fdaa95b80dc4a6946ff773d245",
+   "bytes": 10860,
+   "facts": {
+    "label": "W48K",
+    "target": "w48k"
+   }
+  },
+  "RESCUS/U48K.RCD": {
+   "sha256": "f5c71b44d77e1eff5af0af5c05d874271dfd0146e143b0cd821a97913ce952a4",
+   "bytes": 7568,
+   "facts": {
+    "label": "U48K",
+    "target": "u48k"
+   }
+  },
+  "RESCUS/UHDC.RCD": {
+   "sha256": "a25e2786c2ff2a901d12029c508e87ca485c6f4efec73d8772d24fa3f34fc509",
+   "bytes": 7712,
+   "facts": {
+    "label": "UHDC",
+    "target": "uhdc"
+   }
+  }
+ }
+}

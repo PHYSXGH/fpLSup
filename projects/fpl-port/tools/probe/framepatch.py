@@ -1,5 +1,5 @@
 """Give a tall MOV picture tall encoder frames without touching the pool table (RAM only).
-install [H [N [LV [W [MWxMH]]]]] | height H [N] | lv 0|1 | log | remove | show
+install [H [N [LV [W [MWxMH [keep]]]]]] | height H [N] | lv 0|1|2|3 | log | remove | show
 
     FPSUP_CAMERA=fpl PYTHONPATH=fpSup/fp_usb_shell python3 framepatch.py install 2560
 
@@ -42,14 +42,20 @@ def asm(src, base):
 RING = 16                              # log records: {caller, entry, h before, h after}
 
 
-def stub(base, h=0, count=0, lv=0, wid=0, mw=3840, mh=2160):
+def stub(base, h=0, count=0, lv=0, wid=0, mw=3840, mh=2160, keep=0):
     """The stub, then its data: +0 H (0 = log only), +4 call count, +8 RING x 4 words, then N (the
     copy's frame count when H applies; 0 = keep), then LV (non-zero: live view's 1620x911 output
     copy gets 1080 rows and the 320x180 one 213 -- RES-Custom's ogc_out for 3:2 rows; the recording's
     preview copy 1920x1080 fmt 0 x4 bank 0 gets 1620 columns (2026-12-16 test: its picture is the whole
     3:2 frame squeezed, which tap-to-focus shows as is).  LV 2 instead: a CinemaDNG take of a non-3:2
     RES-Custom format (on OG4K's 3:2 profile) -- its preview copies 1620x1080 fmt 0 x4 bank 0 / 320x213 go
-    get H / N rows (the format's own aspect: W48K 571 / 113).
+    get H / N rows (the format's own aspect: W48K 571 / 113).  LV 3: the take's 640x360 fmt 0 x4
+    preview copy (MOV FHD high rates) -> 1280x720, 1843200 B (UHDC 59.94 live-view freeze test).
+    The MWxMH fmt-1 x6 bank-1 rule is tried FIRST (2026-12-18: a 1920-wide MWxMH copy used to fall into
+    the 1920x1080 preview branch and was never converted); a copy it does not match goes on to the
+    size dispatch (1620 / 320 / 640 / 1920).  KEEP (`keep` after MWxMH): that copy keeps its w / h and
+    only gets W x H bytes and N frames (UHDC 59.94: buffers for the 3840x2160 encoder frames while the
+    copy -- and, if it follows it, the display's source -- stays 1920x1080).
     +0: from 0xC0437200's refresh (does its last store, then the slot is `out`); +ENTRY2: in place
     of `bl 0xC0436750`."""
     def src(data):
@@ -84,46 +90,56 @@ def stub(base, h=0, count=0, lv=0, wid=0, mw=3840, mh=2160):
         ldr ip, [r0, #8]
         str ip, [r3, #8]
         ldr r2, [r0, #4]
-        ldr ip, ={1620}
-        cmp r2, ip
-        beq lv
-        cmp r2, #320
-        beq thumb
-        ldr ip, ={1920}
-        cmp r2, ip
-        beq recpv
         ldr ip, [r4, #{20 + 16 * RING}]
         cmp r2, ip
-        bne done
+        bne sized
         ldr r2, [r0, #8]
         ldr ip, [r4, #{24 + 16 * RING}]
         cmp r2, ip
-        bne done
+        bne sized
         ldr r2, [r0, #0x1c]
         cmp r2, #1
-        bne done
+        bne sized
         ldr r2, [r0, #0x20]
         cmp r2, #6
-        bne done
+        bne sized
         ldr r2, [r0, #0x2c]
         cmp r2, #1
-        bne done
+        bne sized
         ldr r1, [r4]
         cmp r1, #0
         beq done
-        str r1, [r0, #8]
-        str r1, [r0, #0x18]
         ldr ip, [r4, #{16 + 16 * RING}]
         cmp ip, #0
         ldreq ip, ={3840}
-        strne ip, [r0, #4]
-        strne ip, [r0, #0x14]
         mul r2, r1, ip
         str r2, [r0, #0x24]
         str r1, [r3, #12]
         ldr r2, [r4, #{8 + 16 * RING}]
         cmp r2, #0
         strne r2, [r0, #0x20]
+        ldr r2, [r4, #{28 + 16 * RING}]
+        cmp r2, #0
+        bne done
+        str r1, [r0, #8]
+        str r1, [r0, #0x18]
+        ldr ip, [r4, #{16 + 16 * RING}]
+        cmp ip, #0
+        strne ip, [r0, #4]
+        strne ip, [r0, #0x14]
+        b done
+    sized:
+        ldr r2, [r0, #4]
+        ldr ip, ={1620}
+        cmp r2, ip
+        beq lv
+        cmp r2, #320
+        beq thumb
+        cmp r2, #640
+        beq pv640
+        ldr ip, ={1920}
+        cmp r2, ip
+        beq recpv
         b done
     lv:
         ldr r2, [r4, #{12 + 16 * RING}]
@@ -162,6 +178,30 @@ def stub(base, h=0, count=0, lv=0, wid=0, mw=3840, mh=2160):
         str r2, [r0, #4]
         str r2, [r0, #0x14]
         str r2, [r3, #12]
+        b done
+    pv640:
+        ldr r2, [r4, #{12 + 16 * RING}]
+        cmp r2, #3
+        bne done
+        ldr r2, [r0, #8]
+        ldr ip, ={360}
+        cmp r2, ip
+        bne done
+        ldr r2, [r0, #0x1c]
+        cmp r2, #0
+        bne done
+        ldr r2, [r0, #0x20]
+        cmp r2, #4
+        bne done
+        ldr r2, ={1280}
+        str r2, [r0, #4]
+        str r2, [r0, #0x14]
+        ldr r2, ={720}
+        str r2, [r0, #8]
+        str r2, [r0, #0x18]
+        str r2, [r3, #12]
+        ldr r2, ={1843200}
+        str r2, [r0, #0x24]
         b done
     dng16:
         ldr r2, [r0, #8]
@@ -212,7 +252,7 @@ def stub(base, h=0, count=0, lv=0, wid=0, mw=3840, mh=2160):
     n = len(asm(src(0xC0700000), base))
     code = asm(src(base + 4 * n), base)
     assert len(code) == n
-    return code + [h, 0] + [0] * (4 * RING) + [count, lv, wid, mw, mh]
+    return code + [h, 0] + [0] * (4 * RING) + [count, lv, wid, mw, mh, keep]
 
 
 def bl_word(site, target):
@@ -223,7 +263,7 @@ def bl_word(site, target):
 
 def data_at():
     base = json.load(open(STATE))['stub']
-    return base + 4 * (len(stub(base)) - 7 - 4 * RING)
+    return base + 4 * (len(stub(base)) - 8 - 4 * RING)
 
 
 def words(base=None):
@@ -276,17 +316,19 @@ def main():
     lv = int(sys.argv[4]) if len(sys.argv) > 4 else 0
     wid = int(sys.argv[5]) if len(sys.argv) > 5 else 0
     mw, mh = (int(x) for x in sys.argv[6].split('x')) if len(sys.argv) > 6 else (3840, 2160)
+    keep = 1 if len(sys.argv) > 7 and sys.argv[7] == 'keep' else 0
     n = len(stub(0xC0700000))
     base = cave.claim(f'framepatch2_{n}', 4 * n)
     assert base % 4 == 0
-    for i, x in enumerate(stub(base, h, cnt, lv, wid, mw, mh)):
+    for i, x in enumerate(stub(base, h, cnt, lv, wid, mw, mh, keep)):
         setw(base + 4 * i, x)
     flush()
     for x, _, p in words(base):
         setw(x, p)
     flush()
     json.dump({'stub': base}, open(STATE, 'w'))
-    print(f'installed: stub {base:#x} ({n} words), H {h} N {cnt} LV {lv} W {wid or 3840} on {mw}x{mh}; sites', [hex(rd(x)[0]) for x, _, _ in sites])
+    print(f'installed: stub {base:#x} ({n} words), H {h} N {cnt} LV {lv} W {wid or 3840} on {mw}x{mh}'
+          f'{" (keep w/h: bytes / count only)" if keep else ""}; sites', [hex(rd(x)[0]) for x, _, _ in sites])
 
 
 if __name__ == '__main__':

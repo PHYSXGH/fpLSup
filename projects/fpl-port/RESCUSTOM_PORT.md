@@ -901,3 +901,57 @@ rule).
 At 48 / 50 / 59.94 the live view froze with patterns during the take (the camera and the recording did
 not). Regressions A001_353 stock UHD 29.97, A001_354 stock FHD 29.97, A001_355 OG4K MOV 29.97 (3840x2560):
 normal.
+
+**UHDC 48-59.94 live view (2026-12-16/18).** At those rates the live view froze with patterns during
+every take (the recording right). Not the display record's box (0xC01BA608 builds 0xC302439C: box =
+(read / binning - 1) * 1024 / scale + 1 - margin, 6272 wide from the 6288 read): stock's FHD 59.94 4.96x
+crop step (p213, mode 196) runs the same box. Not the take preview's shrink either: **r40**
+(`cards/20261218-rescustom-uhdcmov-r2`, core 34035c2d…: the 640x360 fmt 0 x4 preview copy -> 1280x720
+while S.MOV_FHD) had the 1280x720 slot and still froze -- the rule is withdrawn (not in the source; the r40
+card stays as a record only). What does distinguish a running live view (camera 2026-12-16/18): with the
+core's FHD-key pool rule (the FHD recording copy 0xC2F31298 + 0x18C 1920x1080 fmt 1 x6 bank 1 -> 3840x2160
+x6) the display's source (disp0 +0x18/+0x1C) is 3840x2160 and the view freezes; with that copy left
+1920x1080 (framepatch.py, whose 1920-wide dispatch then skipped the MWxMH rule -- fixed 2026-12-18, the
+MWxMH rule is tried first now) the view ran and the encoder still wrote real 3840x2160 frames (A001_364;
+A001_361 the same setup broken: the 8,294,400 B frames overrun the 6 x 2,088,960 B buffers). Static: disp0
++0x18/+0x1C = 0xC01D2A68(path) = the display object 0xC31DF1E8 + 0x6EC * path +0x588/+0x58C (while the
+path's +0xA8 flag is set; else +0x324/+0x328, the screen), written by 0xC01CFAEE from the image path slot
+0xC31DD978 + 0x1B0 * path +0xB8/+0xBC, which 0xC01CE318 copies from a struct filled at 0xC01CC922 from
+0xC01D0700 = the settings block 0xC31DDCD8 + 0xA88 * path +0xA64/+0xA68 (its writer untraced). The
+encoder job's size comes from the movie settings (0xC0389EC0), its frame bytes / count from the pool copy
+(0xC038A178). Next (RAM, framepatch.py `install 2160 6 0 3840 1920x1080 keep`): the FHD copy keeps
+1920x1080 and gets only 8,294,400 B (6 frames) -- buffers big enough, the display's source left small.
+**Where the take's live view comes from (static, 2026-12-18).** MovSigProcess's display set-up 0xC0429B28
+(from 0xC0428CD0; live-view start, record start / stop) turns the frame planner's slots (0xC0437118:
+planner + 0x18 + 0x34 i) into display planes (0xC04288A8: w / h, count, buffers base + k * bytes, format
+from the slot id) and gives slot 0 to layer 0 of path 0 (0xC01D3250 cmd 0 -> display object 0xC31DF1E8
++0x320.., the +0x324 / +0x328 size disp0 +0x18 reports), slot 1 to layer 1 (+0x394..), slot 2 to layer 2.
+During a take slot 0 is the encoder's frames, slot 1 the take preview: the live view shows the encoder
+frames -- 3840x2160 at 48-59.94 freezes it. disp0 +0x10 / +0x14 are float scales, not buffer addresses.
+RAM test: tools/probe/planeswap.py (the slot-0 lookup at 0xC0429C74 hands out slot 1 when slot 0 is a
+3840x2160 x6 take and slot 1 the FHD key's 640 / 1280-wide preview).
+
+**UHDC 48-59.94 live view: conclusion (2026-12-18/21, camera + static).** Every test agrees: a take has one
+picture, the encoder's; at 48-59.94 it must be 3840x2160, and the screen (display layer 0 = the encoder slot)
+cannot follow it at more than ~30/s.
+- planeswap.py (hook of the slot-0 lookup bl 0xC0429C74 in MovSigProcess 0xC0429B28): layer 0 on the take's
+  preview slot (r40's 1280x720, native 640x360, or with the encoder's format flags) -> static garbage / mostly
+  grey; layer 0 on the encoder buffers told 1920x1080 (mode 3) -> static grey. The preview slot is not a
+  displayable live picture on the FHD route; clips stay clean (A001_369).
+- dispcount.py (call counters along the live-view task chain): stock FHD 59.94 take: frame job 0xC01C3968 and
+  task C's handler (bl 0xC01C1920 at 0xC01C18D8) 60/s, display task 0xC01C3708.. 0 (display mode 0: the LCD is
+  fed by hardware from the write channel); UHDC 59.94 take: the same chain at 30/s with a few task C aborts,
+  layer 0 3840x2160 x6. dispframe.py (per-frame ring in that handler): the write channel's index (hw
+  0x30192024 bits 24-28) cycles 0..5 normally; layer 0's buffers are spaced 0x1FA400 in 4-byte words
+  (= 8,294,400 B: correct; 0xC03C8058 stores (phys - 0x40000000) >> 2).
+- `framepatch.py ... keep` (pool copy stays 1920x1080 with 8,294,400 B frames): view runs but the scaler then
+  writes 1920x1080 pictures (A001_365: picture only in the top quarter) -- the pool copy's w/h is both what
+  the scaler writes and what the display reads. The earlier "working" r40-probe runs had the FHD pool
+  unconverted by accident (rule order in framepatch.py, now fixed): A001_361 / 366 tiled FHD frames.
+- Stock FHD 119.88 (the user's lead): during its take the live-view tasks run 0/s and layer 0 is the live-view
+  buffers (1620x911 x4) -- the whole take stays on the video live-view profile p51 (all slot-0 values = p51;
+  its entry p566 / mode 154 / kind 15 is never switched to), and the recording is made from that FHD-sized
+  pipeline. One picture again, just a small one; not transferable to a 3840x2160 recording.
+Outcome: 48 / 50 / 59.94 record correctly with a frozen live view during the take; a running live view would
+need a second, smaller picture the pipeline does not produce on any stock route. Probes: dispcount.py,
+dispframe.py, disppaths.py, planeswap.py, uhdcdisp.py; framepatch.py (`keep`, MWxMH, LV 2/3, width).
