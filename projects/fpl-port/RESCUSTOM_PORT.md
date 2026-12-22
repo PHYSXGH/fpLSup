@@ -1055,13 +1055,13 @@ the take. The audio is cut equally, so equal picture / sound length proves nothi
 | UHDC | 48 | 398 | ~35 fps | ~48 fps (file length known to half a second) |
 | OG4K | 29.97 | 295 | loses ~4-6%, repeated frames | 29.8 fps by the slope of two takes; only 5 frames checked for repeats |
 | UHDC | 23.98-29.97 | <= 249 | no loss seen; no long take yet | - |
-| OG4K | 25 / 24 | 246 / 236 | within the limit, not measured | within the limit, not measured |
+| OG4K | 25 / 24 | 246 / 236 | 25.0 / 24.1 fps, no repeats | 25.0 / 24.0 fps, no repeats |
 
 - Stock FHD 119.88 GOP (249 Mpx/s): 119 fps. CinemaDNG UHDC 59.94 and 48: no repeated frames.
-- Rates: OG4K 29.97 ALL-I ~45 MB/s, UHDC 50 ALL-I ~75 MB/s.
+- Data rates (from the files): OG4K ALL-I ~437 Mbit/s = 55 MB/s, the UHD ALL-I row's; UHDC 48 / 50 with r46 ~245 Mbit/s =
+  31 MB/s, the FHD ALL-I row's, for a UHD picture.
 
-**r46: OG4K 24 / 25 in MOV, the fast rates always ALL-I (card `uhdcmov-r7`, core d00b4d9d...). Emulated only: not on
-the card or camera-tested yet.** 52 tests; fp core unchanged 7b575c72.
+**r46: OG4K 24 / 25 in MOV, the fast rates always ALL-I (card `uhdcmov-r7`, core d00b4d9d...). Camera-tested the same day.** 52 tests; fp core unchanged 7b575c72.
 - **OG4K 24 / 25**: the stock UHD entries p141 / p121 (modes 160 / 159) go to mode 3, OG4K's full-height read, with
   p101's binned canvas. SIGMA has that read at 29.97 only, so at the pick the core gives mode 3 the frame timing and
   nominal fps of mode 157 / 156 (24 / 25, same hmax 580); a MOV entry's mode word names that mode in its high half.
@@ -1070,4 +1070,10 @@ the card or camera-tested yet.** 52 tests; fp core unchanged 7b575c72.
   (+0x14 = 5) and bit rate (+0x20). The job set-up 0xC0389EC0 takes both from that row, so either quality should
   record ALL-I; the menu may still say GOP.
 - **UHDC 59.94**: no longer offered in MOV; CinemaDNG keeps it.
-- To test: 24 / 25 in GOP and ALL-I (>= 1 min, length against the clock, repeats, live view); ALL-I with GOP selected.
+- **Camera (A001_481-491):** the rates in the table above are slopes between a short and a long take (40 s GOP, 24 s ALL-I
+  at most). All 4,217 frames of the 11 clips decode, none repeated. OG4K 29.97 and UHDC 50 / 48 taken with GOP selected are
+  ALL-I throughout. The user: the 24 / 25 live view looks smooth.
+- Menu quirk: after a change of resolution the rate list keeps the old format's rates until Record Settings is reopened.
+- **23.98 (card `uhdcmov-r8`; same core, OG4K.RCD only)**: p161 / mode 161 -> 3 with mode 158's timing. 52 tests.
+  Camera (A001_495-498): 24.0 fps by the slope in GOP (10 s and 75 s takes) and ALL-I (8 and 24 s), files tagged 24000/1001,
+  pictures right; no repeats in the first 22 / 4 frames. Open: longer ALL-I takes.

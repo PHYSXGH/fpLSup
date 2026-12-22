@@ -627,7 +627,8 @@ ALLI_H = [a + 4 for a in (0xC0BC1C54, 0xC0BC1C78, 0xC0BC1C9C, 0xC0BC1CC0)]
 LIVE_H = [REC_H] + GOP_H + ALLI_H
 M3 = (0xC0B91A5C, 0xC0B91A60, 0xC0B93B44)                   # sensor mode 3's timing words and nominal fps
 M3_STOCK = (0x026C0244, 0x000E102E, 30)
-M3_RATE = {'29_97': M3_STOCK, '25': (0x05B40244, 0x000E1364, 25), '24': (0x03340244, 0x000E1434, 24)}
+M3_RATE = {'29_97': M3_STOCK, '25': (0x05B40244, 0x000E1364, 25), '24': (0x03340244, 0x000E1434, 24),
+           '23_98': (0x05DC0244, 0x000E1438, 24)}
 MODE_W = 0xC0CBE804 + 8                                     # the stock MOV UHD 29.97 entry's mode (155 -> 3)
 PLAY, OUTL = 0xC2F04998, 0xC0BF60BC                        # playback 640x480 entry, output list 4096x2160
 LCD, PLANNER = 0xC00DBCD8, 0xC375E208                       # the display unit's set-up; the frame planner
@@ -675,11 +676,12 @@ class FplMovStaticTests(unittest.TestCase):
         d = rcd.decode(data, self.img, None)
         self.assertEqual(struct.unpack_from('<I', data, 0x2C)[0], 5)          # MINCORE: an older core refuses it
         m = d['mov']
-        # p101 / p121 / p141 on mode 3, with the frame timing of modes 155 / 156 / 157 (29.97 / 25 / 24)
-        self.assertEqual(m['entries'], [(2997, 101, 3 | 155 << 16), (2500, 121, 3 | 156 << 16), (2400, 141, 3 | 157 << 16)])
+        # p101 / p121 / p141 on mode 3, with the frame timing of modes 155..158 (29.97 / 25 / 24 / 23.98)
+        self.assertEqual(m['entries'], [(2997, 101, 3 | 155 << 16), (2500, 121, 3 | 156 << 16), (2400, 141, 3 | 157 << 16),
+                                        (2398, 161, 3 | 158 << 16)])
         self.assertEqual((m['size'], m['frames']), ((3840, 2160, 2560), 5))  # framepatch.py install 2560 5
         self.assertEqual([(a, s, v) for a, s, v in m['live']], [(a, 2160, 2560) for a in LIVE_H] + [(MODE_W, 155, 3)]
-                         + [(MODE_W + 16, 159, 3), (MODE_W + 32, 160, 3)] + [(a, v, v) for a, v in zip(M3, M3_STOCK)]
+                         + [(MODE_W + 16, 159, 3), (MODE_W + 32, 160, 3), (MODE_W + 48, 161, 3)] + [(a, v, v) for a, v in zip(M3, M3_STOCK)]
                          + [(GOP_H[0] + 0x10, 0, 5), (GOP_H[0] + 0x1C, 118500, 438500)])     # 29.97 GOP = ALL-I
         play = [(PLAY + 4 * i, s, v) for i, (s, v) in enumerate(((640, 3840), (480, 2560), (3, 4), (1, 1), (0, 0)))]
         self.assertEqual(m['boot'], play + [(OUTL, 4096, 3840), (OUTL + 4, 2160, 2560)])
@@ -689,7 +691,7 @@ class FplMovStaticTests(unittest.TestCase):
         # p101's 3:2 picture, MOV only (condition 3), exactly mov32.py's CANVAS over its stock values
         g = [x for x in d['standby'] if x[2] == 3]
         self.assertEqual(g, [([101], [(0x0C, 3856), (0x10, 2570), (0x20, 3840), (0x28, 2560), (0xD8, 3856),
-                                      (0xE0, 2570), (0xF8, 3190)], 3), ([121, 141], F.MOV_P121, 3)])
+                                      (0xE0, 2570), (0xF8, 3190)], 3), ([121, 141, 161], F.MOV_P121, 3)])
         sys.path.insert(0, str(ROOT / 'projects' / 'fpl-port' / 'tools'))
         import canvas_compare as C
         cols = C.columns(self.img, C.FPL['builder'])
@@ -698,7 +700,7 @@ class FplMovStaticTests(unittest.TestCase):
         # p121 / p141 with their pairs = p101 with its own, but for the pid's own +0x30 cadence (25.0 / 24.0)
         cv = lambda p: {o: word(self.img, c + 4 * word(self.img, C.FPL['mapping'] + 4 * p)) for o, c in cols.items()}  # noqa: E731
         want = {**cv(101), **dict(F.MOV_P101)}
-        for p, fps in ((121, 25.0), (141, 24.0)):
+        for p, fps in ((121, 25.0), (141, 24.0), (161, 24.0)):
             got = {**cv(p), **dict(F.MOV_P121)}
             self.assertEqual({o for o in cols if got[o] != want[o]}, {0x30})
             self.assertEqual(struct.unpack('<f', struct.pack('<I', got[0x30]))[0], fps)
@@ -726,7 +728,7 @@ class FplMovStaticTests(unittest.TestCase):
         self.assertEqual(bad(lambda b: struct.pack_into('<I', b, L.RCD['FLAGS'], 1)), 'MOV')
         self.assertEqual(bad(lambda b: struct.pack_into('<I', b, L.RCD['MINCORE'], 4)), 'MOV')
         self.assertEqual(bad(lambda b: struct.pack_into('<I', b, off + 0x20, 2400 + 1)), 'MOV')
-        self.assertEqual(bad(lambda b: struct.pack_into('<I', b, off + 0x20 + 12 * 3 + 4, 2161)), 'MOV')
+        self.assertEqual(bad(lambda b: struct.pack_into('<I', b, off + 0x20 + 12 * 4 + 4, 2161)), 'MOV')
         ns, so = struct.unpack_from('<2I', data, L.RCD['NSEC'])
         i = next(i for i in range(ns) if struct.unpack_from('<I', data, so + 16 * i)[0] == L.SEC_MOV)
         self.assertEqual(bad(lambda b: struct.pack_into('<I', b, so + 16 * i + 12, 0)), 'MOV')
@@ -1420,7 +1422,7 @@ class FplMovBootTests(unittest.TestCase):
         frame-rate class recomputed after the setter; MOV again -> FLAG 2; FHD -> down, stock"""
         cam = self.boot(1)
         S = self.f['S']
-        self.assertEqual([self.sw(cam, k) for k in ('FLAG', 'CUR', 'MOV_ON', 'MOVN', 'MOV_WHY')], [2, 1, 1, 3, 0])
+        self.assertEqual([self.sw(cam, k) for k in ('FLAG', 'CUR', 'MOV_ON', 'MOVN', 'MOV_WHY')], [2, 1, 1, 4, 0])
         rlog = [cam.w(cam.S + S['RLOG'] + 4 * i) for i in range(4)]
         self.assertEqual((rlog[2], rlog[3]), (1, 1))                    # MOV, R_RESTORED
         self.assertEqual(self.words(cam), [2560] * 11)
@@ -1428,7 +1430,7 @@ class FplMovBootTests(unittest.TestCase):
         e = cam.S + self.sw(cam, 'MOVENT')
         self.assertEqual([cam.w(e + 4 * i) for i in range(3)], [3, 101, 3])
         self.assertEqual(cam.cstr(cam.w(e + 12)), 'OG4K29_97FPS')
-        self.assertIn('OCM03000000', [t for c, _, _, t in cam.log])
+        self.assertIn('OCM04000000', [t for c, _, _, t in cam.log])
         stock = self.words(cam)
         self.fn(cam, 'FMT', 0, 0)                                       # CinemaDNG, before the setter
         self.assertEqual([self.sw(cam, k) for k in ('FLAG', 'CUR', 'MOV_ON')], [1, 1, 0])
@@ -1480,11 +1482,11 @@ class FplMovBootTests(unittest.TestCase):
         self.assertEqual((cam.cstr(key), cam.w(MODE_W)), ('UHD29_97FPS', 3))
         m3 = lambda: tuple(cam.w(a) for a in M3)                          # noqa: E731
         self.assertEqual(m3(), M3_STOCK)
-        for i, (rate, stock) in enumerate((('25', 159), ('24', 160), ('29_97', 155), ('24', 160)), 1):
+        for i, (rate, stock) in enumerate((('25', 159), ('24', 160), ('29_97', 155), ('23_98', 161), ('24', 160)), 1):
             cam.mu.mem_write(key, f'OG4K{rate}FPS'.encode().ljust(16, b'\0'))
             self.assertEqual(self.fn(cam, 'PICK', 4, key, req), 0)
             self.assertEqual((cam.cstr(key), m3()), (f'UHD{rate}FPS', M3_RATE[rate]))
-            self.assertEqual([cam.w(MODE_W + 16 * k) for k in range(4)], [3, 3, 3, 161])
+            self.assertEqual([cam.w(MODE_W + 16 * k) for k in range(4)], [3, 3, 3, 3])
             self.assertEqual(self.words(cam), [2560] * 11)
         self.fn(cam, 'FMT', 0, 0)                                       # leaving MOV: mode 3 is SIGMA's again
         self.assertEqual((m3(), [cam.w(MODE_W + 16 * k) for k in range(4)]), (M3_STOCK, [155, 159, 160, 161]))
@@ -1520,13 +1522,13 @@ class FplMovBootTests(unittest.TestCase):
             cam.put(cam.S + S['VR_EN_ON'] + 4 * j, ord('1') | ord('2') << 16)
         on = lambda: [j for j in range(13) if bytes(cam.mu.mem_read(csv + 4 * j, 3))[::2] != b'00']   # noqa: E731
         self.fn(cam, 'FMT', 1, 0)                                       # MOV (no change): follows anyway
-        self.assertEqual(on(), [1, 2, 3])                               # 24, 25, 29.97
+        self.assertEqual(on(), [0, 1, 2, 3])                               # 23.98 .. 29.97
         self.fn(cam, 'FMT', 0, 0)
         self.assertEqual(on(), [0, 1, 2, 3, 11])                        # CinemaDNG: 23.98 .. 29.97, 17.98
         self.assertEqual(canvas(101), (0, (0,) * 66))
         self.assertEqual(canvas(vpid)[0], 1)                             # CinemaDNG: the virtual profile
         self.fn(cam, 'FMT', 1, 0)
-        self.assertEqual(on(), [1, 2, 3])
+        self.assertEqual(on(), [0, 1, 2, 3])
 
     def test_restore_in_mov_needs_a_mov_row(self):
         """OG48K (no SEC_MOV) chosen, MOV at boot: not restored (R_FORMAT), FLAG 0, the tables stock"""
@@ -1739,7 +1741,7 @@ class FplUhdcMovBootTests(FplMovBootTests):
         """both MOV rows on the card: OG4K live -> its words (mode 3 on the shared 0xC0CBE80C); choosing
         UHDC puts OG4K's back first, then UHDC's (200); back to OG4K -> 3 and UHDC's all stock"""
         cam = self.boot(1, 'OG4K', ('OG4K.RCD', 'UHDC.RCD'))
-        self.assertEqual([self.sw(cam, k) for k in ('FLAG', 'MOVN', 'MOV_WHY')], [2, 9, 0])
+        self.assertEqual([self.sw(cam, k) for k in ('FLAG', 'MOVN', 'MOV_WHY')], [2, 10, 0])
         self.assertEqual((self.words(cam), cam.w(MODE_W)), ([2560] * 11, 3))
         L = __import__('ogc_layout')
         rows = cam.S + self.sw(cam, 'ROWS')
@@ -1757,7 +1759,7 @@ class FplUhdcMovBootTests(FplMovBootTests):
         self.assertEqual(self.pick(cam, 'UHDC29_97FPS'), 'UHD29_97FPS')
         choose('OG4K')
         self.assertEqual((self.words(cam), cam.w(MODE_W)), ([2560] * 11, 3))
-        self.assertEqual(self.uwords(cam), [3, 3, 3] + self.STOCK[3:])     # 29.97 / 25 / 24: OG4K's too
+        self.assertEqual(self.uwords(cam), [3] * 4 + self.STOCK[4:])     # 23.98 .. 29.97: OG4K's too
         self.assertEqual(self.pick(cam, 'OG4K29_97FPS'), 'UHD29_97FPS')
         self.assertEqual(self.sw(cam, 'MOV_FHD'), 0)
 

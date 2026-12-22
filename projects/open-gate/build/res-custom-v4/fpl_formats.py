@@ -89,11 +89,11 @@ MOV_LIVE = [(MOV_REC_SIZE + 4, MOV_H, MOV_HL)] + [(r + 4, MOV_H, MOV_HL) for r i
 # the stock MOV UHD 29.97 entry's mode, 155 -> 3 (mov32.py, in place): the picker hands the firmware its
 # own entry -- the core's own type-3 entry froze the camera at record start (card r33, 2026-12-11)
 MOV_LIVE += [(0xC0CBE804 + 8, 155, 3)]
-# 25 and 24 (2026-12-22): the UHD entries of those rates (p121 / mode 159, p141 / mode 160) on mode 3 too.  The
+# 25, 24 and 23.98 (2026-12-22): the UHD entries of those rates (p121 / p141 / p161, modes 159..161) on mode 3 too.  The
 # sensor has the full-height read at 29.97 only, so mode 3 runs with the frame timing of SIGMA's modes of
-# the same line time (hmax 580): 155 / 156 / 157 = 29.97 / 25 / 24 (ogc.c mov_timing, at the pick).  Its own words
+# the same line time (hmax 580): 155..158 = 29.97 / 25 / 24 / 23.98 (ogc.c mov_timing, at the pick).  Its own words
 # are listed live = stock: claimed, and put back when OG4K leaves MOV.
-MOV_LIVE += [(0xC0CBE814 + 8, 159, 3), (0xC0CBE824 + 8, 160, 3)]
+MOV_LIVE += [(0xC0CBE814 + 8, 159, 3), (0xC0CBE824 + 8, 160, 3), (0xC0CBE834 + 8, 161, 3)]
 MODE3_TIMING = [(0xC0B91A5C, 0x026C0244), (0xC0B91A60, 0x000E102E), (0xC0B93B44, 30)]
 MOV_LIVE += [(a, v, v) for a, v in MODE3_TIMING]
 # The H.264 encoder's speed (camera 2026-12-22): GOP ~285 Mpx/s, ALL-I ~440.  Over it the camera drops frames
@@ -112,10 +112,10 @@ MOV_BOOT = [(MOV_PLAY + 4 * i, st, v) for i, (st, v) in enumerate(((640, 3840), 
 MOV_ENTRY_STOCK = (0xC0CBE804, 3, 101, 155, b'UHD29_97FPS')      # the stock MOV UHD 29.97 entry (mode -> 3 live)
 MOV_P101 = [(0x0C, 3856), (0x10, 2570), (0x20, 3840), (0x28, 2560), (0xD8, 3856), (0xE0, 2570), (0xF8, 3190)]
 MOV_P101_STOCK = {0x0C: 3856, 0x10: 2170, 0x20: 3840, 0x28: 2160, 0xD8: 3856, 0xE0: 2170, 0xF8: 2700}
-# p121 / p141 read 9568 1:1 in stock MOV; here they take p101's binned read (their own +0x30 cadence stays)
+# p121 / p141 / p161 read 9568 1:1 in stock MOV; here they take p101's binned read (their own +0x30 cadence stays)
 MOV_P121 = [(0x60, OG4K_RESIZE), (0xD0, OG4K_RESIZE), (0xF4, 4784), (0xFC, SCALE_2), (0x100, SCALE_2), (0x104, SCALE_2)] + MOV_P101
 OG4K_MOV = {'entries': [(2997, 101, 3 | 155 << 16),    # p101 (binned 4784, resize 1269) on stock mode 3
-                        (2500, 121, 3 | 156 << 16), (2400, 141, 3 | 157 << 16)],
+                        (2500, 121, 3 | 156 << 16), (2400, 141, 3 | 157 << 16), (2398, 161, 3 | 158 << 16)],
             'alli_only': MOV_ALLI_ONLY,
             'size': (3840, MOV_H, MOV_HL),    # the settings' / frame pool's {w, h} -> h_live
             'frames': 5,                      # 5 encoder frames (6 x 9830400 overran region 8, A001_275)
@@ -195,7 +195,7 @@ ROWS = {
                    (0x60, 1024), (0xD0, 1024), (0x64, 1024), (0xD4, 1024)],
         rate_canvas=[],
         # LV32 (CinemaDNG and MOV), then p101's 3:2 picture only while live in MOV (mov32.py CANVAS)
-        standby=LV32 + [([101], MOV_P101, L.SBY_COND['mov']), ([121, 141], MOV_P121, L.SBY_COND['mov'])],
+        standby=LV32 + [([101], MOV_P101, L.SBY_COND['mov']), ([121, 141, 161], MOV_P121, L.SBY_COND['mov'])],
         row_text='OG4K %dx%d' % OG4K_ACT, summary='OG4K',
         # 10/12-bit: one virtual profile id (the 8-bit CinemaDNG block) for all three; the depth goes
         # by the picker's table (pick8/10/12) into canvas +0x80/+0x84, as stock p2061/p2391/p2721
