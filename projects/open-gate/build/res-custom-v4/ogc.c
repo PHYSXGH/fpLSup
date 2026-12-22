@@ -131,8 +131,13 @@ struct ogc_tab {
 /* OG4K in MOV (projects/fpl-port/MOV_CUSTOM_RES.md): fp L addresses, in decimal (not mapped) */
 #define MOV_SETTINGS 3272036848u    /* 0xC30751F0 = 0xC3075194 + 0x5C: -> the live movie settings {w, h, ..,
                                        +0x1C w, +0x20 h} (0xC0021B20 / B60; movsize.py)               */
+#define MOV_PLANNER 3279282696u     /* 0xC375E208: the frame planner, slot i at +0x18 + 0x34 i {base, w, h, x, y,
+                                       w, h, fmt, count, bytes, ..}: 0 the take's frames, 1 its preview */
 #define LEVEL51_MAXFS 36864u        /* H.264 level 5.1's macroblocks a frame (levelpatch.py)           */
 #define MOV_TABLE 3234588676u       /* 0xC0CBE804: crop step 1.00's MOV table {3, pid, mode, key*} ..., */
+#define MODE_TIM 3233353720u        /* 0xC0B90FF8: the sensor modes' frame timing {id, w0, w1, ..} x 0x20    */
+#define MODE_META 3233356440u       /* 0xC0B91A98: {id, .., +0x40 nominal fps} x 100                      */
+#define MODE_ROWS 85u
 #define MOV_TABLE_N 17u             /* 17 entries (descriptor +0x30 = {table, 17}: 0xC043DB7C / 88)    */
 #endif
 
@@ -1139,6 +1144,28 @@ static void key_to_stock(u32 key, u32 lab, u32 stock)
  * start (card r33, 2026-12-11: the planner's slot sizes never followed).  Any other key of ours
  * (another rate, EIS, a crop step) goes back to stock whole: the MOV words out, the stock key.
  * Always 0: the shim runs the stock lookup with the (rewritten) key. */
+static u32 mode_row(u32 id)
+{
+    u32 i = 0;
+    while (i < MODE_ROWS && W(MODE_TIM + 0x20u * i) != id) i++;
+    return i;
+}
+
+/* A MOV entry's rate on a mode the sensor has at one rate only (OG4K: mode 3, 29.97): the frame timing of
+ * the stock mode `from`, which reads with the same line time at the rate wanted.  The words are in the
+ * row's live list (claimed, stock again when the row leaves MOV). */
+static void mov_timing(u32 mode, u32 from)
+{
+    u32 a = mode_row(mode), b = mode_row(from);
+    if (!from || a == MODE_ROWS || b == MODE_ROWS) return;
+    u32 s = irq_off();
+    W(MODE_TIM + 0x20u * a + 4) = W(MODE_TIM + 0x20u * b + 4);
+    W(MODE_TIM + 0x20u * a + 8) = W(MODE_TIM + 0x20u * b + 8);
+    W(MODE_META + 100u * a + 0x40) = W(MODE_META + 100u * b + 0x40);
+    dmb();
+    irq_restore(s);
+}
+
 static u32 mov_pick(u8 *S, u32 key, u32 req)
 {
     u32 cur = SW(S, S_CUR);
@@ -1152,6 +1179,7 @@ static u32 mov_pick(u8 *S, u32 key, u32 req)
             u32 e = (u32)(uintptr_t)S + SW(S, S_MOVENT) + MOVE_SIZE * i;
             if (W(e + MOVE_ROW) != cur - 1 || !key_eq(e + MOVE_KEY, key, klen)) continue;
             mov_apply(S, cur);
+            mov_timing(W(e + MOVE_MODE), W(e + MOVE_TIM));
             SW(S, S_PICKOK) = 1;
             SW(S, S_MOV_HITS)++;
             publish_aspect(S);
@@ -1545,12 +1573,119 @@ u32 ogc_out(u8 *S, u32 obj, u32 idx)
  * MH_LEVEL (levelpatch.py), a = the avcC writer's copy {length, SPS 0x67 profile compat level ..}:
  *   level_idc 51 -> 60 when the live settings' frame has more macroblocks than level 5.1 allows.
  * MH_SHADE (shadobj.py), a = the colour-shading object {w, h, .., +0x14 centre y}: a centre y
- *   outside 0..h (the 3:2 recording's: garbage, the pink band) -> h / 2. */
+ *   outside 0..h (the 3:2 recording's: garbage, the pink band) -> h / 2.
+ * MH_LCD (previewfeed.py), a = the display unit's description at 0xC00DBCD8: mov_lcd. */
 static u32 udiv(u32 n, u32 d);          /* v3's shift-subtract divide (below) */
+
+/* MH_LCD: the LCD of a UHD-sized take on an FHD key.  The firmware shows the encoder's frames (kind 0xE,
+ * line-synced to their writer); at 3840x2160 above 30 fps the unit cannot follow and the screen freezes
+ * (one line repeated).  The take also fills a preview (planner slot 1, plain 4:2:2): the unit's description
+ * gets those buffers, their size and live view's kind 0xC, and the firmware makes pitch, steps and sync
+ * from it (camera 2026-12-22, previewfeed.py / ringfeed.py: live picture, clean clip).
+ * a = the description: +0 21 buffers (words from 0x40000000), +0x64 w, h, crop w, h, x, y (u16),
+ * +0x83 unit (3 = the LCD), +0x84 kind.  0 = rewritten, else why it stays as it is (S.LCDLOG). */
+static u32 mov_lcd(u8 *S, u32 a)
+{
+    u32 p0 = MOV_PLANNER + 0x18u, p1 = MOV_PLANNER + 0x4Cu, cur = SW(S, S_CUR);
+    if (B8(a + 0x84) != 0xEu) {             /* live view is back (not our own set-up again): forget the take */
+        if (W(a + 0x64) != SW(S, S_LCD_WH)) SW(S, S_LCD_ENC) = 0;
+        return 1;
+    }
+    if (SW(S, S_FLAG) != 2u || !cur || SW(S, S_MOV_ON) != cur) return 2;
+    if (!SW(S, S_MOV_FHD)) return 3;
+    if (W(a + 0x64) != (3840u | 2160u << 16)) return 4;
+    if (W(p0 + 4) == 3840u && W(p0 + 8) == 2160u && W(a) == (W(p0) - 0x40000000u) >> 2) {
+        u32 w = W(p1 + 4), h = W(p1 + 8), n = W(p1 + 0x20), bytes = W(p1 + 0x24), b = W(p1);
+        if (!((w == 1280u && h == 720u) || (w == 640u && h == 360u)) || W(p1 + 0x1C) || (n != 3u && n != 4u)
+            || bytes != 2u * w * h || b < 0x40000000u || b >= 0xC0000000u) return 6;
+        if (SW(S, S_LCD_ENC) != W(a)) {                 /* a new take: the usual distance until measured */
+            SW(S, S_LCD_D) = 1u;
+            SW(S, S_LCD_DN) = SW(S, S_LCD_DC) = 0;
+            for (u32 i = 0; i < 3u; i++) SW(S, S_LCD_HIST + 4u * i) = 0;
+        }
+        SW(S, S_LCD_ENC) = W(a);
+        SW(S, S_LCD_PV) = (b - 0x40000000u) >> 2;
+        SW(S, S_LCD_WH) = w | h << 16;
+        SW(S, S_LCD_N) = n;
+    }
+    /* The buffers: the encoder's k-th -> the preview's of the same frame, k - LCD_D (mov_vd).  The LCD
+     * follows one behind the encoder's writer, so that is the preview's last finished one.  At the stop the
+     * firmware holds one finished frame, every slot the same buffer (camera 2026-12-22, S.LCDLOG; the
+     * planner is live view's again by then): the same rule. */
+    u32 enc = SW(S, S_LCD_ENC), w = SW(S, S_LCD_WH) & 0xFFFFu, h = SW(S, S_LCD_WH) >> 16, n = SW(S, S_LCD_N);
+    if (!enc) return 5;
+    u32 ks[21];
+    for (u32 i = 0; i < 21u; i++) {
+        u32 k = 0;
+        while (k < 6u && W(a + 4 * i) != enc + k * (3840u * 2160u / 4u)) k++;
+        if (k == 6u && !i) return 5;
+        ks[i] = k < 6u ? k : ks[0];                     /* an empty slot: as the first */
+    }
+    u32 back = n - (n == 3u ? SW(S, S_LCD_D) : 1u);
+    for (u32 i = 0; i < 21u; i++) {
+        u32 m = ks[i] + back;
+        while (m >= n) m -= n;
+        W(a + 4 * i) = SW(S, S_LCD_PV) + m * (w * h / 2u);
+    }
+    u32 wh = w | h << 16;
+    if (W(a + 0x68) != W(a + 0x64) || W(a + 0x6C)) {        /* a part of the frame: the same part */
+        u32 d = w == 1280u ? 3u : 6u, v[4];
+        for (u32 i = 0; i < 4u; i++) v[i] = udiv((W(a + 0x68 + (i & 2u) * 2u) >> (i & 1u) * 16u) & 0xFFFFu, d) & ~1u;
+        W(a + 0x68) = v[0] | v[1] << 16;
+        W(a + 0x6C) = v[2] | v[3] << 16;
+    } else W(a + 0x68) = wh;
+    W(a + 0x64) = wh;
+    B8(a + 0x84) = 0xCu;
+    SW(S, S_MOV_LCD)++;
+    return 0;
+}
+
+/* MH_VD, each display VD (interrupt): the two writers do not always start on the same frame (camera
+ * 2026-12-22: some takes had the LCD on the preview buffer being written -- a blocky diagonal tear).
+ * Their ring positions (0x301832E8 the encoder's, 0..5; 0x301835E8 the preview's, 0..2; bits 4:0; the two
+ * that cycle so in a take, ringphase.py: a blocky take had distance 2) give the distance; another one for LCD_DSTABLE VDs in a row -> the slots are set for it.
+ * Nothing is read or written unless the LCD runs on such a take's preview. */
+#define LCD_DSTABLE 6u
+#define DISP_SLOT(k) ((k) < 4u ? 0x30190190u + 4u * (k) : 0x30191100u + 4u * ((k) - 4u))
+static void mov_vd(u8 *S)
+{
+    if (!SW(S, S_LCD_ENC) || SW(S, S_LCD_N) != 3u) return;
+    u32 d0 = SW(S, S_LCD_D), step = (SW(S, S_LCD_WH) & 0xFFFFu) * (SW(S, S_LCD_WH) >> 16) / 2u;
+    u32 pv = SW(S, S_LCD_PV);
+    if ((W(0x301902C0u) >> 16 & 15u) != 0xCu || (W(0x30220074u) & 31u) != 5u || (W(0x30220210u) & 31u) != 2u) return;
+    for (u32 k = 0, m = 3u - d0; k < 3u; k++, m++) {   /* running on our slots (not the hold) */
+        while (m >= 3u) m -= 3u;
+        if (W(DISP_SLOT(k)) != pv + m * step) return;
+    }
+    u32 a = W(0x301832E8u) & 31u, b = W(0x301835E8u) & 31u;
+    if (a != (W(0x301832E8u) & 31u) || a > 5u || b > 2u) return;     /* it moved between the reads */
+    u32 d = a + 3u - b;
+    while (d >= 3u) d -= 3u;
+    SW(S, S_LCD_HIST + 4u * d)++;
+    if (d == d0) { SW(S, S_LCD_DC) = 0; return; }
+    if (d != SW(S, S_LCD_DN)) { SW(S, S_LCD_DN) = d; SW(S, S_LCD_DC) = 0; }
+    if (++SW(S, S_LCD_DC) < LCD_DSTABLE) return;
+    SW(S, S_LCD_DC) = 0;
+    SW(S, S_LCD_D) = d;
+    SW(S, S_LCD_FIX)++;
+    for (u32 k = 0, m = 3u - d; k < 6u; k++, m++) {
+        while (m >= 3u) m -= 3u;
+        W(DISP_SLOT(k)) = pv + m * step;
+    }
+}
 
 u32 ogc_movh(u8 *S, u32 kind, u32 a, u32 b)
 {
     u32 cur = SW(S, S_CUR);
+    if (kind == MH_VD) { mov_vd(S); return 0; }
+    if (kind == MH_LCD) {
+        if (!a || (a & 3u) || B8(a + 0x83) != 3u) return 0;
+        u32 at = S_LCDLOG + 8u * (SW(S, S_LCDLOG_N)++ & 7u), wh = W(a + 0x64), first = W(a) & 0x0FFFFFFFu;
+        u32 r = mov_lcd(S, a);
+        SW(S, at) = wh;
+        SW(S, at + 4u) = first | r << 28;
+        return !r;
+    }
     /* CinemaDNG, a format that is not 3:2: every row records on OG4K's 3:2 base profile, whose take
      * preview copies are 1620x1080 (fmt 0, x4, bank 0) and 320x213 -- the picture stretched to 3:2,
      * which tap-to-focus's view shows as is.  Rows for the row's aspect instead, the ratio the normal
@@ -1611,6 +1746,20 @@ u32 ogc_movh(u8 *S, u32 kind, u32 a, u32 b)
             W(a + 0x24) = nw * nh;
             SW(S, S_MOV_FRM)++;
             return 3;
+        }
+        /* ... and its preview copy (640x360, fmt 0, x4, bank 0) 1280x720: what the LCD shows (MH_LCD).
+         * Three buffers, not four: the LCD follows the encoder ring's counter (six), and only a divisor
+         * of six keeps the preview's ring in step (four: the view jumped back and forth) */
+        if (SW(S, S_MOV_FHD) && w == 640u && h == 360u && W(a + 0x1C) == 0u && W(a + 0x20) == 4u
+            && W(a + 0x2C) == 0u) {
+            W(a + 4) = 1280u;
+            W(a + 8) = 720u;
+            W(a + 0x14) = 1280u;
+            W(a + 0x18) = 720u;
+            W(a + 0x20) = 3u;
+            W(a + 0x24) = 1280u * 720u * 2u;
+            SW(S, S_MOV_LV)++;
+            return 2;
         }
         if (W(rowp(S, cur - 1) + ROW_ASPECT) == 2u && ((w == 1620u && h == 911u) || (w == 320u && h == 180u))) {
             u32 nh = w == 1620u ? 1080u : 213u;
@@ -2266,7 +2415,8 @@ static u32 rcd_check(u8 *S, u32 f, u32 n)
             for (u32 i = 0; i < ne; i++) {
                 u32 x = e + 12 * i, c = 0;
                 while (c < 9 && c_rank(c) != W(x)) c++;
-                if (c == 9 || !profile_ok(S, W(x + 4)) || !stock_mode(W(x + 8))) return WHY_MOV;
+                if (c == 9 || !profile_ok(S, W(x + 4)) || !stock_mode(W(x + 8) & 0xFFFFu)
+                    || (W(x + 8) >> 16 && !stock_mode(W(x + 8) >> 16))) return WHY_MOV;
                 for (u32 k = 0; k < i; k++) if (W(e + 12 * k) == W(x)) return WHY_MOV;
             }
             for (u32 i = 0; i < nl + nb; i++) {
@@ -3370,7 +3520,8 @@ static void mov_setup(u8 *S, const struct sl_svc *svc)
             for (u32 k = 0; k < MOVE_SIZE; k += 4) W(e + k) = 0;
             W(e + MOVE_FIVE) = 3;
             W(e + MOVE_PID) = W(x + 4);
-            W(e + MOVE_MODE) = W(x + 8);
+            W(e + MOVE_MODE) = W(x + 8) & 0xFFFFu;
+            W(e + MOVE_TIM) = W(x + 8) >> 16;
             key_make(e + MOVE_KEY, f + RH_LABEL, j, 0);
             W(e + MOVE_KEYPTR) = e + MOVE_KEY;
             W(e + MOVE_ROW) = r;

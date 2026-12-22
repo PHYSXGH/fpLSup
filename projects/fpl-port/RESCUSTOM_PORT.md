@@ -898,6 +898,8 @@ rule).
 
 **UHDC in MOV on the camera (r39, 2026-12-16):** A001_346..349 UHDC 29.97 / 25 / 24 / 23.98 and **A001_350..352
 48 / 50 / 59.94**: all 3840x2160 at their rates, no gaps / decode errors, real pictures (59.94 and 48 too).
+**Wrong for 48-59.94 (found 2026-12-22):** GOP lost frames in these clips too (A001_350-352); see "The MOV encoder's
+speed" below. Only decode errors and distinct frames had been checked, not the clip's length against the clock.
 At 48 / 50 / 59.94 the live view froze with patterns during the take (the camera and the recording did
 not). Regressions A001_353 stock UHD 29.97, A001_354 stock FHD 29.97, A001_355 OG4K MOV 29.97 (3840x2560):
 normal.
@@ -1011,3 +1013,61 @@ dispframe.py, disppaths.py, planeswap.py, uhdcdisp.py; framepatch.py (`keep`, MW
   only in kind, linesync, slots, pitch, A8/AC and 0x30190038. Next: kind C + half geometry + mode 3 fixed slot
   (timing test), then the encoder writer's index for kind C. Probes: linktest.py, unitlock.py, kindcfeed.py,
   readcrop.py, dispmode.py, upcount.py, vddcount.py.
+
+**UHDC 48-59.94 live view: a running picture (camera 2026-12-22).** This replaces the "no firmware-level lever
+left" conclusion above.
+- Kind E is the encoder frames' own format (their bytes look compressed: high entropy, 1 B/px); no other kind
+  decodes them. The frozen screen is one line repeated downwards (the user), as from a unit that stalls on its
+  first line. kindfmt.py: kind E with the line sync off and a fixed slot, full or every second line, also with
+  the unit switched off and on again: no change. There is no commit register for unit writes; reading a unit
+  register back only returns what was written.
+- **The take's preview is live and plain**: ISP output dev3's ring (0x30220240.., planner slot 1) holds 4:2:2
+  frames that change throughout the take -- 1280x720 with r40's preview rule, 640x360 without.
+- **previewfeed.py**: unit 3 in kind C on those four buffers with *their* size (pitch 0x280, +A8 / +AC
+  0x10000500, lsync 0x100001) showed the full moving picture; with the take's 3840 geometry still in place the
+  screen showed 12 small pictures (3 across x 4 buffers), which identified it. A001_406 (85 s, 5,100 frames,
+  the test inside it) decodes without errors, pictures right. The earlier planeswap tests swapped the plane;
+  why they gave garbage is not settled (likely the kind stayed E: not measured).
+- **In the core (r41, `cards/20261222-rescustom-uhdcmov-r3`, core 3687273f…; superseded by r45, below):**
+  ogc_movh MH_FRAME makes the FHD-key take's preview copy 640x360 -> 1280x720 (r40's rule); the new hook `lcd`
+  (Thumb entry of the unit set-up 0xC00DBCD8, all three callers) hands MH_LCD the description: unit 3, kind E,
+  3840x2160, first buffer = planner slot 0's -> the preview's buffers, size and kind C. Unit 0 (HDMI) is left
+  stock. Emulated with the firmware's own set-up code: without the rule it arrives at the frozen take's
+  registers, with it at the working test's. 50 tests; fp core unchanged 7b575c72; .RCDs unchanged.
+
+**UHDC 48-59.94 live view, finished (camera 2026-12-22): r42-r45, cards `uhdcmov-r4` .. `-r6`.**
+- A blocky, tearing picture in some takes: the LCD read a preview buffer that was being written. The writers' ring
+  positions are at 0x301832E8 (encoder, 0..5) and 0x301835E8 (preview, 0..2); 0x301821E8 / 0x301833E8 (r44) belong
+  to other units. The LCD's index is the encoder's - 1; (encoder - preview) mod 3 is normally 1, in a blocky take 2.
+- r45 (core d3cbd729...): a hook on the display's VD interrupt (0xC012CB78) measures that distance and, once it has
+  been the same for 6 VDs, rewrites the LCD's buffer slots. The frame held at the stop comes from the preview too.
+  The user: the vertical lines at the stop are gone; blockiness still appears at times but clears after a few frames.
+
+**The MOV encoder's speed (camera 2026-12-22).** The H.264 encoder, not the sensor or the image processing (both ran
+at the full rate), limits the fast custom rates. Over its limit the camera drops frames, and the file is shorter than
+the take. The audio is cut equally, so equal picture / sound length proves nothing: compare with the clock.
+- GOP: ~280-290 Mpx/s (~35 UHD frames/s). ALL-I: ~440 Mpx/s (~53).
+
+| Format | Rate | Mpx/s | GOP | ALL-I |
+|---|---|---|---|---|
+| UHDC | 59.94 | 497 | ~35 fps | ~53 fps |
+| UHDC | 50 | 415 | ~34 fps | 50.0 fps |
+| UHDC | 48 | 398 | ~35 fps | ~48 fps (file length known to half a second) |
+| OG4K | 29.97 | 295 | loses ~4-6%, repeated frames | 29.8 fps by the slope of two takes; only 5 frames checked for repeats |
+| UHDC | 23.98-29.97 | <= 249 | no loss seen; no long take yet | - |
+| OG4K | 25 / 24 | 246 / 236 | within the limit, not measured | within the limit, not measured |
+
+- Stock FHD 119.88 GOP (249 Mpx/s): 119 fps. CinemaDNG UHDC 59.94 and 48: no repeated frames.
+- Rates: OG4K 29.97 ALL-I ~45 MB/s, UHDC 50 ALL-I ~75 MB/s.
+
+**r46: OG4K 24 / 25 in MOV, the fast rates always ALL-I (card `uhdcmov-r7`, core d00b4d9d...). Emulated only: not on
+the card or camera-tested yet.** 52 tests; fp core unchanged 7b575c72.
+- **OG4K 24 / 25**: the stock UHD entries p141 / p121 (modes 160 / 159) go to mode 3, OG4K's full-height read, with
+  p101's binned canvas. SIGMA has that read at 29.97 only, so at the pick the core gives mode 3 the frame timing and
+  nominal fps of mode 157 / 156 (24 / 25, same hmax 580); a MOV entry's mode word names that mode in its high half.
+  The words are claimed and go back to stock when OG4K leaves MOV.
+- **OG4K 29.97, UHDC 48 / 50**: while the format is live, the rate's GOP bit-rate row carries the ALL-I row's structure
+  (+0x14 = 5) and bit rate (+0x20). The job set-up 0xC0389EC0 takes both from that row, so either quality should
+  record ALL-I; the menu may still say GOP.
+- **UHDC 59.94**: no longer offered in MOV; CinemaDNG keeps it.
+- To test: 24 / 25 in GOP and ALL-I (>= 1 min, length against the clock, repeats, live view); ALL-I with GOP selected.

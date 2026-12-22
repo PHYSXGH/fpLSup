@@ -121,7 +121,7 @@ S = dict(
     BIT_EN_ON=0x75C,     # the corresponding original Enabled/Enabled2 values
     LV_RECORDS=0x774,   # resident LV text record substitutions (16 bounded entries), or 0
     LV_MIN=0x778, LV_MAX=0x77C,  # quick rejection outside the LV resource interval
-    # (0x780..0x7CF: free -- the former K-row EN arrays; the fp L uses 0x780..0x78B below)
+    # (0x780..0x7CF: free -- the former K-row EN arrays; the fp L uses 0x780..0x7B7 below)
     VTV_CALLS=0x7D0,     # the shutter-range / angle sites asked
     VTV_HITS=0x7D4,      # ... and got the virtual rate's answer
     VR_EN_AT=0x800,      # 6 CSV copies x 13 rows (9 stock + K): where each row's "a,b" is (absolute)
@@ -134,6 +134,12 @@ if FPL:
     # the live-view resolution label's refresh: the cine LV_Resolution publisher's object and the last
     # value it posted (lvpub hook), and how often ogc_cmt posted again for a same-value row change
     S = dict(S, LVPUB_OBJ=0x780, LVPUB_VAL=0x784, LVPUB_REPOSTS=0x788)
+    # the UHDC 48-59.94 take whose preview the LCD shows (mov_lcd): the encoder's buffers (0 = none) and
+    # the preview's, in the display's words, its {w | h << 16} and buffer count -- for the hold at the stop
+    # LCD_D = the encoder's ring minus the preview's (mod 3) as measured each display VD (mov_vd): what the
+    # slots are set for now, the value seen instead and for how many VDs, the corrections, a count of each
+    S = dict(S, LCD_ENC=0x78C, LCD_PV=0x790, LCD_WH=0x794, LCD_N=0x798,
+             LCD_D=0x79C, LCD_DN=0x7A0, LCD_DC=0x7A4, LCD_FIX=0x7A8, LCD_HIST=0x7AC)       # HIST: 3 words
     # OG4K in MOV (projects/fpl-port/MOV_CUSTOM_RES.md "OG4K in MOV"): S.NEXT grows to MAX_HOOKS words
     # (0x400..0x57F, the free 0x500.. on the fp L); the MOV state after it
     S = dict(S,
@@ -145,7 +151,10 @@ if FPL:
              MOV_WHY=0x5A4,    # the MOV set-up at the entry: (row << 16) | why for the first refusal, 0 = ok
              MOV_APPLIES=0x5A8,   # live writes applied / taken down (counted together)
              FMTOWED=0x5AC,    # 1: the format setter changed FLAG -> recompute the exclusions after it
-             MOV_FHD=0x5B0)    # 1: the last MOV hit went to an FHD key (UHDC 48 / 50 / 59.94, UHD-sized)
+             MOV_FHD=0x5B0,    # 1: the last MOV hit went to an FHD key (UHDC 48 / 50 / 59.94, UHD-sized)
+             MOV_LCD=0x5B4,    # how often the LCD was given such a take's preview (MH_LCD)
+             LCDLOG_N=0x5B8,   # the LCD's set-ups seen (MH_LCD) ...
+             LCDLOG=0x5BC)     # ... the last 8: {w | h << 16, first buffer | why it stayed << 28} (..0x5FB)
 S_WORDS_INIT = {'FMTLATCH': 0xFFFFFFFF, 'PICKOK': 1}
 
 # ---- a row (one format) -------------------------------------------------------
@@ -277,10 +286,14 @@ MOV_ADDR_LO, MOV_ADDR_HI = 0xC0000000, 0xC3000000     # the words a MOV section 
 MOVE = dict(FIVE=0x00, PID=0x04, MODE=0x08, KEYPTR=0x0C, KEY=0x10, ROW=0x20, RANK=0x24,
             SKEY=0x28,        # the stock entry's key (the firmware's MOV table entry of the same pid)
             STOCK=0x2C,       # ... and the entry itself
-            SIZE=0x30)
+            TIM=0x30,         # the stock mode whose frame timing MODE runs with (the entry's mode word >> 16; 0 = its own)
+            SIZE=0x34)
+# what differs between SIGMA's modes of one read at another rate (155..158, compared table by table):
+# the timing row's two words and the nominal fps
+MODE_TIM, MODE_META, MODE_ROWS = 0xC0B90FF8, 0xC0B91A98, 85    # {id, w0, w1, ..} x 0x20; {id, .., +0x40 fps} x 100
 MOV_TABLE, MOV_TABLE_N = 0xC0CBE804, 17   # crop step 1.00's MOV table (descriptor +0x30, set at 0xC043DB7C)
 FMT_MOV = 1                             # the recording format setter's MOV (fp: camera; fp L: the same setter)
-MH_FRAME, MH_LEVEL, MH_SHADE = 0, 1, 2  # ogc_movh's kinds (the MOV recording hooks)
+MH_FRAME, MH_LEVEL, MH_SHADE, MH_LCD, MH_VD = 0, 1, 2, 3, 4  # ogc_movh's kinds (the MOV recording hooks)
 BIT_DEPTHS = (8, 10, 12)                 # native menu order, not a storage policy
 RCD_VERSIONS = (3,)                     # what this core reads (v1/v2 carried per-rate entries)
 RCD_MODE_BYTES = 20                     # donor, fastest rate (fps x 100), hmax, PAL hmax (0 = hmax), x
@@ -407,11 +420,13 @@ if FPL:
     # one (+0x38) -- ours answer a key of a live MOV row, and send any other key of ours back to stock;
     # the encoder's frame copies (framepatch.py: the five `bl 0xC0436750` and 0xC0437200's inline copy,
     # its last store); the avcC writer's `blx memcpy` (Thumb, levelpatch.py); the colour-shading wrapper's
-    # one caller (ARM `blx 0xC011C498`, shadobj.py).  Before the picks: pick12 stays the last veneer.
+    # one caller (ARM `blx 0xC011C498`, shadobj.py); the display unit's set-up 0xC00DBCD8 (Thumb entry,
+    # previewfeed.py: UHDC 48-59.94's LCD on the take's preview) and the display VD interrupt 0xC012CB78.  Before the picks: pick12 stays the last veneer.
     MOVHOOKS = [('movpick', 0xC043BC98, 'bl'), ('movpick_eis', 0xC043BC2C, 'bl'),
                 ('frame1', 0xC0436AB4, 'bl'), ('frame2', 0xC0437038, 'bl'), ('frame3', 0xC0437060, 'bl'),
                 ('frame4', 0xC0437080, 'bl'), ('frame5', 0xC04370CC, 'bl'), ('framestm', 0xC0437264, 'bl'),
-                ('level', 0xC071D890, 'tw'), ('shade', 0xC02BE0C0, 'bl')]
+                ('level', 0xC071D890, 'tw'), ('shade', 0xC02BE0C0, 'bl'),
+                ('lcd', 0xC00DBCD8, 'tw'), ('vd', 0xC012CB78, 'tw')]
     HOOKS += MOVHOOKS              # the build puts the three picks' veneers last
     NATIVE_SITES = {n for n, _, _ in PICKS + XLOOKS + LVPUB + MOVHOOKS}
 MAX_HOOKS = 96 if FPL else 64     # S.NEXT's words (fp L: 0x400..0x57F)
@@ -585,7 +600,7 @@ def header():
         mov = {'SEC_MOV': SEC_MOV, 'RFLAG_MOV': RFLAG_MOV, 'MOV_MAX_ENT': MOV_MAX_ENT,
                'MOV_MAX_LIVE': MOV_MAX_LIVE, 'MOV_MAX_BOOT': MOV_MAX_BOOT, 'MOV_ADDR_LO': MOV_ADDR_LO,
                'MOV_ADDR_HI': MOV_ADDR_HI, 'FMT_MOV': FMT_MOV, 'MH_FRAME': MH_FRAME, 'MH_LEVEL': MH_LEVEL,
-               'MH_SHADE': MH_SHADE, 'SBY_COND_MAX': SBY_COND_MAX, 'OGC_MAX_HOOKS': MAX_HOOKS}
+               'MH_SHADE': MH_SHADE, 'MH_LCD': MH_LCD, 'MH_VD': MH_VD, 'SBY_COND_MAX': SBY_COND_MAX, 'OGC_MAX_HOOKS': MAX_HOOKS}
         mov.update({f'MOVSEC_{k}': v for k, v in MOVSEC.items()})
         mov.update({f'MOVE_{k}': v for k, v in MOVE.items()})
         out += [f'#define {k} 0x{v:X}' for k, v in mov.items()]

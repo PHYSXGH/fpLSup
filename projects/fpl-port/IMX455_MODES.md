@@ -41,7 +41,7 @@ is the read size multiplied by the binning, and **Aspect** is that area's aspect
 |---|---|---|---|---|---|---|---|---|
 | 9568x6380 | 1x1 | **9568x6380** (whole sensor) | 0, 142, 97 | 9, 10, 17 | 17.92 | 3:2 | - | - |
 | 9568x5382 | 1x1 | 9568x5382 | 159-161 | 23.98-25 | 25.00 | 16:9 | stock UHD 23.98-25 (8/10-bit) | stock UHD 23.98-25 |
-| 4784x3190 | 2x2 | **9568x6380** (whole sensor) | 3, 98, 143 | 29.97, 38, 10 | 38.43 | 3:2 | **OG4K, OG48K** (98) | **OG4K** 29.97 (3), 3840x2560 |
+| 4784x3190 | 2x2 | **9568x6380** (whole sensor) | 3, 98, 143 | 29.97, 38, 10 | 38.43 | 3:2 | **OG4K, OG48K** (98) | **OG4K** 29.97 (3), 3840x2560; 24 / 25 built, untested |
 | 4784x2700 | 2x2 | 9568x5400 | 155-158 | 23.98-29.97 | 29.97 | 16:9 | **U48K**; stock UHD 29.97 (155), 12-bit UHD 23.98-25 (156-158) | stock UHD 29.97 (155) |
 | 4784x1700 | 2x2 | 9568x3400 | 188-195 | 23.98-59.94 | 59.94 | 2.81:1 | **W48K**; stock FHD 48-59.94, crop 1.67-2.48 (188-190) | stock FHD 23.98-59.94, crop 1.67-2.48 (188-191) |
 | 4784x1596 | 2x2 | 9568x3192 | 215 | 59.94 | 59.94 | 3:1 | - | - |
@@ -74,8 +74,9 @@ is the read size multiplied by the binning, and **Aspect** is that area's aspect
 ## Notes
 
 - **OG4K in MOV** (RES-Custom, 2026-12-16): mode 3, the 2x2 whole-sensor read, records 3840x2560
-  H.264 High@6.0 at 29.97 (the stock MOV UHD 29.97 entry, mode 155 -> 3 while OG4K is live). 23.98 / 24 /
-  25 are not done yet. MOV_CUSTOM_RES.md and RESCUSTOM_PORT.md have the details.
+  H.264 High@6.0 at 29.97 (the stock MOV UHD 29.97 entry, mode 155 -> 3 while OG4K is live). GOP drops frames
+  there (the encoder's speed), so r46 makes it ALL-I. r46 also adds 24 / 25 on mode 3 with the frame timing of
+  modes 157 / 156 (built, not camera-tested yet). MOV_CUSTOM_RES.md and RESCUSTOM_PORT.md have the details.
 - **Live view** uses modes that no recording table names: 9 (3x5, normal live view) and 4 / 8 (3x3,
   focus live view).
 - **Whole sensor:** four readouts cover the entire 3:2 sensor at different binning: 1x1 (~61 MP,

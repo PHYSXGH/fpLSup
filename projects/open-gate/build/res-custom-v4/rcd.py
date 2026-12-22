@@ -379,7 +379,7 @@ def decode(data, image=None, stock_ids=None):
 
 
 def mov_encode(m):
-    """SEC_MOV (fp L): m = {'entries': [(rank, pid, mode)], 'size': (w, h, h_live), 'frames': n,
+    """SEC_MOV (fp L): m = {'entries': [(rank, pid, mode | the stock mode its frame timing comes from << 16)], 'size': (w, h, h_live), 'frames': n,
     'live': [(addr, stock, live)], 'boot': [(addr, stock, value)]}"""
     w, h, hl = m['size']
     b = struct.pack('<8I', len(m['entries']), len(m['live']), len(m['boot']), w, h, hl, m['frames'], 0)
@@ -407,7 +407,7 @@ def mov_decode(data, off, ln, image=None, stock_ids=None):
     if len({e[0] for e in ents}) != ne or any(e[0] not in stock_ranks or e[1] > L.PID_MAX or
                                               e[1] in L.VPID_POOL for e in ents):
         raise RcdError('MOV', 'entries')
-    if stock_ids is not None and any(e[2] not in stock_ids for e in ents):
+    if stock_ids is not None and any(e[2] & 0xFFFF not in stock_ids or (e[2] >> 16 and e[2] >> 16 not in stock_ids) for e in ents):
         raise RcdError('MOV', 'a MOV entry names a mode the sensor does not have')
     at += 12 * ne
     words = [struct.unpack_from('<3I', data, at + 12 * i) for i in range(nl + nb)]

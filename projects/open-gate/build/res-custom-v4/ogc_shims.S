@@ -254,7 +254,7 @@ framestm:
     sub     r2, r2, #0x28
     sub     r3, ip, #0x24
     mov     r1, #MH_FRAME
-    CALLC   FN_MOVH
+    bl      movh_shared
     pop     {r0, r1, r2, r3, r4, lr}
     PASS    NX_FRAMESTM
 .global framestm_replay
@@ -288,12 +288,48 @@ shade:
     push    {r0, r1, r2, r3, r4, lr}
     mov     r2, r0
     mov     r1, #MH_SHADE
-    CALLC   FN_MOVH
+    bl      movh_shared
     pop     {r0, r1, r2, r3, r4, lr}
     PASS    NX_SHADE
 .global shade_replay
 shade_replay:
     LDA     ip, 3222389913              @ 0xC011C499: the wrapper, Thumb (fp L, decimal)
+    bx      ip
+
+/* ---- the display unit's set-up 0xC00DBCD8(desc) (Thumb entry, all three callers; previewfeed.py):
+ * ogc_movh(MH_LCD, desc), then the set-up itself with the (maybe rewritten) description. */
+.global lcd
+lcd:
+    push    {r0, r1, r2, r3, r4, lr}
+    mov     r2, r0
+    mov     r1, #MH_LCD
+    bl      movh_shared
+    pop     {r0, r1, r2, r3, r4, lr}
+    PASS    NX_LCD
+.global lcd_replay
+lcd_replay:                             @ push.w {r4, r5, r6, r7, r8, sb, fp, lr}
+    push    {r4, r5, r6, r7, r8, r9, fp, lr}
+    LDA     ip, 3222125789              @ 0xC00DBCDD: after the push, Thumb (fp L, decimal)
+    bx      ip
+
+/* ---- the display VD interrupt 0xC012CB78 (Thumb entry): ogc_movh(MH_VD), then the handler. */
+.global vd
+vd:
+    push    {r0, r1, r2, r3, r4, lr}
+    mov     r1, #MH_VD
+    mov     r2, #0
+    bl      movh_shared
+    pop     {r0, r1, r2, r3, r4, lr}
+    PASS    NX_VD
+/* ogc_movh(S, r1..r3) for the shims that keep r0..r4 and lr themselves (framestm, shade, lcd, vd) */
+movh_shared:
+    push    {r4, lr}
+    CALLC   FN_MOVH
+    pop     {r4, pc}
+.global vd_replay
+vd_replay:                              @ push.w {r8, lr}
+    push    {r8, lr}
+    LDA     ip, 3222457213              @ 0xC012CB7D: after the push, Thumb (fp L, decimal)
     bx      ip
 #endif
 

@@ -89,6 +89,21 @@ MOV_LIVE = [(MOV_REC_SIZE + 4, MOV_H, MOV_HL)] + [(r + 4, MOV_H, MOV_HL) for r i
 # the stock MOV UHD 29.97 entry's mode, 155 -> 3 (mov32.py, in place): the picker hands the firmware its
 # own entry -- the core's own type-3 entry froze the camera at record start (card r33, 2026-12-11)
 MOV_LIVE += [(0xC0CBE804 + 8, 155, 3)]
+# 25 and 24 (2026-12-22): the UHD entries of those rates (p121 / mode 159, p141 / mode 160) on mode 3 too.  The
+# sensor has the full-height read at 29.97 only, so mode 3 runs with the frame timing of SIGMA's modes of
+# the same line time (hmax 580): 155 / 156 / 157 = 29.97 / 25 / 24 (ogc.c mov_timing, at the pick).  Its own words
+# are listed live = stock: claimed, and put back when OG4K leaves MOV.
+MOV_LIVE += [(0xC0CBE814 + 8, 159, 3), (0xC0CBE824 + 8, 160, 3)]
+MODE3_TIMING = [(0xC0B91A5C, 0x026C0244), (0xC0B91A60, 0x000E102E), (0xC0B93B44, 30)]
+MOV_LIVE += [(a, v, v) for a, v in MODE3_TIMING]
+# The H.264 encoder's speed (camera 2026-12-22): GOP ~285 Mpx/s, ALL-I ~440.  Over it the camera drops frames
+# and writes a shorter file.  At the rates too fast for GOP (OG4K 29.97: 295 Mpx/s; UHDC 48 / 50: 398 / 415) the
+# GOP bit-rate row takes the ALL-I row's structure (+0x14: 5) and bit rate (+0x20) while the format is live, so
+# either quality setting records ALL-I (the job set-up 0xC0389EC0 takes both from the row, from nowhere else).
+def alli_words(gop, struct_, kbps, alli_kbps):
+    return [(gop + 0x14, struct_, 5), (gop + 0x20, kbps, alli_kbps)]
+MOV_ALLI_ONLY = [(MOV_GOP_ROWS[0], MOV_ALLI_ROWS[0])]             # (GOP row, ALL-I row): checked in check()
+MOV_LIVE += alli_words(MOV_GOP_ROWS[0], 0, 118500, 438500)
 # playback (camera 2026-12-09): the XC_MoviePlay size table's 640x480 entry (0xC2F0495C + 0x3C) ->
 # {3840, 2560, 4, 1, 0} (4 frames: 6 + 4 = the player's 10), the output list's 4096x2160 -> 3840x2560
 MOV_PLAY = 0xC2F0495C + 0x3C
@@ -97,7 +112,11 @@ MOV_BOOT = [(MOV_PLAY + 4 * i, st, v) for i, (st, v) in enumerate(((640, 3840), 
 MOV_ENTRY_STOCK = (0xC0CBE804, 3, 101, 155, b'UHD29_97FPS')      # the stock MOV UHD 29.97 entry (mode -> 3 live)
 MOV_P101 = [(0x0C, 3856), (0x10, 2570), (0x20, 3840), (0x28, 2560), (0xD8, 3856), (0xE0, 2570), (0xF8, 3190)]
 MOV_P101_STOCK = {0x0C: 3856, 0x10: 2170, 0x20: 3840, 0x28: 2160, 0xD8: 3856, 0xE0: 2170, 0xF8: 2700}
-OG4K_MOV = {'entries': [(2997, 101, 3)],      # 29.97: p101 (binned 4784, resize 1269) on stock mode 3
+# p121 / p141 read 9568 1:1 in stock MOV; here they take p101's binned read (their own +0x30 cadence stays)
+MOV_P121 = [(0x60, OG4K_RESIZE), (0xD0, OG4K_RESIZE), (0xF4, 4784), (0xFC, SCALE_2), (0x100, SCALE_2), (0x104, SCALE_2)] + MOV_P101
+OG4K_MOV = {'entries': [(2997, 101, 3 | 155 << 16),    # p101 (binned 4784, resize 1269) on stock mode 3
+                        (2500, 121, 3 | 156 << 16), (2400, 141, 3 | 157 << 16)],
+            'alli_only': MOV_ALLI_ONLY,
             'size': (3840, MOV_H, MOV_HL),    # the settings' / frame pool's {w, h} -> h_live
             'frames': 5,                      # 5 encoder frames (6 x 9830400 overran region 8, A001_275)
             'live': MOV_LIVE, 'boot': MOV_BOOT}
@@ -176,7 +195,7 @@ ROWS = {
                    (0x60, 1024), (0xD0, 1024), (0x64, 1024), (0xD4, 1024)],
         rate_canvas=[],
         # LV32 (CinemaDNG and MOV), then p101's 3:2 picture only while live in MOV (mov32.py CANVAS)
-        standby=LV32 + [([101], MOV_P101, L.SBY_COND['mov'])],
+        standby=LV32 + [([101], MOV_P101, L.SBY_COND['mov']), ([121, 141], MOV_P121, L.SBY_COND['mov'])],
         row_text='OG4K %dx%d' % OG4K_ACT, summary='OG4K',
         # 10/12-bit: one virtual profile id (the 8-bit CinemaDNG block) for all three; the depth goes
         # by the picker's table (pick8/10/12) into canvas +0x80/+0x84, as stock p2061/p2391/p2721
@@ -295,7 +314,7 @@ UHDC_LV = [([51, 1586, 1621, 1656, 1691, 1726], _uhdc_lv(432), 0),
 # +0xD8 / +0xE0 1296 / 2190) it froze on a garbage frame (r18) -- those are 8208x4320's, not this
 # read's.  r19: U48K's larger preview, 1616x908 (2.39x).
 # UHDC in MOV (2026-12-16; RESCUSTOM_PORT.md "UHDC in MOV"): 3840x2160 H.264, the stock UHD encode size,
-# at every UHDC rate.  The rule from OG4K's r33: the firmware gets an entry of its own MOV table -- the key
+# at 23.98 .. 50 (59.94 until 2026-12-22, see UHDC_MOV_ENTRIES).  The rule from OG4K's r33: the firmware gets an entry of its own MOV table -- the key
 # goes to the stock lookup as the stock entry's key, and that entry's mode word is UHDC's stock mode for the
 # rate (capture_modes: 196..203, the 1.52x band's 6288x2174 1x1 read) while UHDC is live in MOV.
 #   23.98 .. 29.97: the UHD entries (p101 / p121 / p141 / p161, modes 155 / 159 / 160 / 161 -> 200..203);
@@ -308,21 +327,24 @@ UHDC_LV = [([51, 1586, 1621, 1656, 1691, 1726], _uhdc_lv(432), 0),
 # The profiles: each entry's pid gets the stock 2.48x crop step's MOV recipe (p119 / p139 / p159 / p179:
 # 1:1, +0xA4 0, scale 1.0, the 3856x2170 / 3840x2160 frame) with UHDC's read, its own +0x30 cadence kept.
 UHDC_MOV_TABLE = {101: 0xC0CBE804, 121: 0xC0CBE814, 141: 0xC0CBE824, 161: 0xC0CBE834,
-                  181: 0xC0CBE844, 216: 0xC0CBE854, 251: 0xC0CBE864}
+                  216: 0xC0CBE854, 251: 0xC0CBE864}
 UHDC_MOV_ENTRIES = [(2997, 101, 200), (2500, 121, 201), (2400, 141, 202), (2398, 161, 203),
-                    (5994, 181, 196), (5000, 216, 197), (4800, 251, 198)]
-UHDC_MOV_STOCK_MODE = {101: 155, 121: 159, 141: 160, 161: 161, 181: 166, 216: 167, 251: 168}
-MOV_FHD_GOP_ROWS = (0xC0BC1F00, 0xC0BC1F24, 0xC0BC1F48)          # {1920, 1080, 1, rate 8 / 7 / 6, ..}
-MOV_FHD_ALLI_ROWS = (0xC0BC1D2C, 0xC0BC1D50, 0xC0BC1D74)
+                    (5000, 216, 197), (4800, 251, 198)]
+# not 59.94 (2026-12-22): 498 Mpx/s is more than the encoder does even in ALL-I (~53 fps); CinemaDNG has it
+UHDC_MOV_STOCK_MODE = {101: 155, 121: 159, 141: 160, 161: 161, 216: 167, 251: 168}
+MOV_FHD_GOP_ROWS = (0xC0BC1F24, 0xC0BC1F48)          # {1920, 1080, 1, rate 7 / 6, ..}
+MOV_FHD_ALLI_ROWS = (0xC0BC1D50, 0xC0BC1D74)
 UHDC_MOV_LIVE = [(UHDC_MOV_TABLE[p] + 8, UHDC_MOV_STOCK_MODE[p], m) for _, p, m in UHDC_MOV_ENTRIES] \
-    + [w for r in MOV_FHD_GOP_ROWS + MOV_FHD_ALLI_ROWS for w in ((r, 1920, 3840), (r + 4, 1080, 2160))]
+    + [w for r in MOV_FHD_GOP_ROWS + MOV_FHD_ALLI_ROWS for w in ((r, 1920, 3840), (r + 4, 1080, 2160))] \
+    + alli_words(MOV_FHD_GOP_ROWS[0], 1, 68500, 238500) + alli_words(MOV_FHD_GOP_ROWS[1], 2, 68500, 238500)
 _F1 = _f(1.0)
 UHDC_MOV_READ = [(0x60, OG48K_RESIZE), (0xD0, OG48K_RESIZE), (0xA4, 0), (0xF4, UHDC_READ[0]),
                  (0xF8, UHDC_READ[1]), (0xFC, _F1), (0x100, _F1), (0x104, _F1)]
 UHDC_MOV_SBY = [([101, 121, 141, 161], UHDC_MOV_READ, L.SBY_COND['mov']),
-                ([181, 216, 251], [(0x0C, 3856), (0x10, 2170), (0x20, 3840), (0x28, 2160), (0xD8, 3856),
+                ([216, 251], [(0x0C, 3856), (0x10, 2170), (0x20, 3840), (0x28, 2160), (0xD8, 3856),
                                    (0xE0, 2170), (0x44, 2)] + UHDC_MOV_READ, L.SBY_COND['mov'])]
 UHDC_MOV = {'entries': UHDC_MOV_ENTRIES, 'size': (3840, 2160, 2160), 'frames': 6,
+            'alli_only': list(zip(MOV_FHD_GOP_ROWS, MOV_FHD_ALLI_ROWS)),
             'live': UHDC_MOV_LIVE, 'boot': []}
 
 ROWS['uhdc'] = dict(
@@ -391,6 +413,16 @@ def check(image, target):
         table = mov_table(image)
         live = {x: (st, v) for x, st, v in mov['live']}
         for rank, epid, mode in mov['entries']:
+            mode, tim = mode & 0xFFFF, mode >> 16
+            if tim:                     # the timing's source: the same line time, the rate wanted; the words claimed
+                i, j = (next(k for k in range(85) if w(L.MODE_TIM + 0x20 * k)[0] == m) for m in (mode, tim))
+                src = rows[tim][1:]
+                fps = 72e6 / ((src[0] & 0xFFFF) * ((src[1] & 0xFFFF) - 1) + (src[0] >> 16))
+                if (src[0] ^ rows[mode][1]) & 0xFFFF or src[1] >> 16 != rows[mode][2] >> 16 or abs(fps * 100 - rank) > 1.5 \
+                        or (w(L.MODE_META + 100 * i)[0], w(L.MODE_META + 100 * j)[0]) != (mode, tim) \
+                        or any(live.get(x, (0, 1))[0] != live.get(x, (0, 1))[1] for x in
+                               (L.MODE_TIM + 0x20 * i + 4, L.MODE_TIM + 0x20 * i + 8, L.MODE_META + 100 * i + 0x40)):
+                    raise ValueError(f'{target}: MOV entry {rank}: mode {mode} cannot take mode {tim}\'s timing')
             if mode not in rows or w(0xC0BF6820 + 4 * epid)[0] == 0xFFFFFFFF:
                 raise ValueError(f'{target}: MOV entry {rank}: p{epid} / mode {mode}')
             # the stock entry of the same pid (the one the firmware gets) and its token's rate: the entry's
@@ -403,6 +435,9 @@ def check(image, target):
         for x, st, _ in list(mov['live']) + list(mov['boot']):
             if w(x)[0] != st:
                 raise ValueError(f'{target}: 0x{x:08X} is not {st}')
+        for gop, alli in mov.get('alli_only', ()):              # the same rate, and ALL-I's structure and bit rate
+            if w(gop + 0xC) != w(alli + 0xC) or any(live.get(gop + o, (0, 0))[1] != w(alli + o)[0] for o in (0x14, 0x20)):
+                raise ValueError(f'{target}: the GOP row 0x{gop:08X} does not take the ALL-I row 0x{alli:08X}')
         if w(MOV_REC_SIZE - 4, 3) != (3, 3840, 2160) or any(w(r, 2) != (3840, 2160) for r in MOV_GOP_ROWS + MOV_ALLI_ROWS):
             raise ValueError(f'{target}: the size source or a UHD bit-rate row is not stock')
 
